@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -15,6 +16,11 @@ namespace VisH.View.UserControls.MainWindow;
 
 public partial class Overview : UserControl
 {
+    private static readonly string WebView2UserDataFolder = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "VisH",
+        "WebView2");
+
     private WebView2? _moleculeViewer;
     private long _moleculeViewerRequestId;
     private long _pendingMoleculeViewerRequestId;
@@ -79,7 +85,9 @@ public partial class Overview : UserControl
             _pendingMoleculeViewerPayload = payload;
             _pendingMoleculeViewerRequestId = requestId;
             _moleculeViewer ??= CreateMoleculeViewer();
-            await _moleculeViewer.EnsureCoreWebView2Async();
+            Directory.CreateDirectory(WebView2UserDataFolder);
+            var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: WebView2UserDataFolder);
+            await _moleculeViewer.EnsureCoreWebView2Async(environment);
             if (!IsCurrentMoleculeViewerRequest(viewModel, requestId, payload))
             {
                 return;
@@ -210,7 +218,14 @@ public partial class Overview : UserControl
 
     private WebView2 CreateMoleculeViewer()
     {
-        var viewer = new WebView2();
+        Directory.CreateDirectory(WebView2UserDataFolder);
+        var viewer = new WebView2
+        {
+            CreationProperties = new CoreWebView2CreationProperties
+            {
+                UserDataFolder = WebView2UserDataFolder
+            }
+        };
         MoleculeViewerHost.Content = viewer;
         return viewer;
     }
