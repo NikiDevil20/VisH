@@ -1,37 +1,46 @@
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Text.Json;
 using System.Windows.Input;
-using System.Windows.Media.Imaging;
 using VisH.Model.CalculationObject;
 using VisH.Model.CalculationProperties;
 using VisH.Model.GeneralUtils;
-using VisH.Model.GeneralUtils.Enums;
 using VisH.Model.PostRun;
+using VisH.Model.Enums;
 
 namespace VisH.ViewModel;
+
+public enum WorkflowGeometrySource
+{
+    Smiles,
+    JobId
+}
 
 public sealed class WorkflowMoleculeSelectionViewModel : ViewModelBase
 {
     private readonly JobFinder? _jobFinder;
-    private readonly PythonBridge _pythonBridge;
+    private readonly PythonBridge _pythonBridge = new();
     private string _moleculeName = string.Empty;
     private string _smilesString = string.Empty;
+    private string _jobId = string.Empty;
     private string? _errorMessage;
-    private bool _existingMoleculesLoaded;
 
     public WorkflowMoleculeSelectionViewModel(JobFinder? jobFinder = null)
     {
         _jobFinder = jobFinder;
-        _pythonBridge = new PythonBridge();
         AddMoleculeCommand = new RelayCommand(
             _ => AddMolecule(),
-            _ => !string.IsNullOrWhiteSpace(MoleculeName) &&
-                 !string.IsNullOrWhiteSpace(SmilesString));
-
+            _ => !string.IsNullOrWhiteSpace(MoleculeName));
+        RemoveMoleculeCommand = new RelayCommand(
+            item => RemoveMolecule(item as WorkflowMoleculeViewModel),
+            item => item is WorkflowMoleculeViewModel);
     }
 
     public ObservableCollection<WorkflowMoleculeViewModel> Molecules { get; } = [];
     public RelayCommand AddMoleculeCommand { get; }
+    public RelayCommand RemoveMoleculeCommand { get; }
+
+    public event Func<WorkflowGeometrySource?>? GeometrySourceRequested;
 
     public string MoleculeName
     {
@@ -46,11 +55,13 @@ public sealed class WorkflowMoleculeSelectionViewModel : ViewModelBase
     public string SmilesString
     {
         get => _smilesString;
-        set
-        {
-            if (SetProperty(ref _smilesString, value))
-                CommandManager.InvalidateRequerySuggested();
-        }
+        set => SetProperty(ref _smilesString, value);
+    }
+
+    public string JobId
+    {
+        get => _jobId;
+        set => SetProperty(ref _jobId, value);
     }
 
     public string? ErrorMessage
@@ -60,246 +71,145 @@ public sealed class WorkflowMoleculeSelectionViewModel : ViewModelBase
     }
 
     public IReadOnlyList<WorkflowGeometrySelection> SelectedGeometries =>
-        Molecules.SelectMany(molecule => molecule.GetSelectedGeometries()).ToArray();
-
-    public void LoadExistingMolecules()
-    {
-        if (_existingMoleculesLoaded)
-            return;
-        _existingMoleculesLoaded = true;
-
-        if (_jobFinder is null)
-            return;
-
-        try
-        {
-            var geometryJobs = _jobFinder.GetSuccessfulLocalGeometryCalculations();
-            var groupedJobs = geometryJobs
-                .GroupBy(calculation => new
-                {
-                    calculation.Molecule!.MoleculeName,
-                    calculation.Molecule.SmilesString
-                })
-                .OrderBy(group => group.Key.MoleculeName, StringComparer.OrdinalIgnoreCase);
-
-            foreach (var group in groupedJobs)
-            {
-                var jobs = group
-                    .OrderBy(calculation => calculation.MetaData!.JobId)
-                    .Select(calculation => new WorkflowGeometryViewModel(calculation))
-                    .ToArray();
-                string? previewPath = null;
-                try
-                {
-                    previewPath = CreatePreview(group.Key.SmilesString);
-                }
-                catch (Exception exception) when (
-                    exception is IOException or InvalidOperationException or UnauthorizedAccessException or
-                        System.ComponentModel.Win32Exception)
-                {
-                    ErrorMessage = $"Could not draw a preview for '{group.Key.MoleculeName}': {exception.Message}";
-                }
-
-                Molecules.Add(new WorkflowMoleculeViewModel(
-                    group.Key.MoleculeName,
-                    group.Key.SmilesString,
-                    previewPath,
-                    jobs));
-                Molecules[^1].SelectionChanged += OnMoleculeSelectionChanged;
-            }
-        }
-        catch (Exception exception) when (
-            exception is IOException or UnauthorizedAccessException or InvalidOperationException)
-        {
-            ErrorMessage = $"Could not load existing geometry jobs: {exception.Message}";
-        }
-    }
+        Molecules.Select(molecule => molecule.Selection).ToArray();
 
     private void AddMolecule()
     {
         ErrorMessage = null;
-        var moleculeName = MoleculeName.Trim();
-        var smiles = SmilesString.Trim();
-
-        if (Molecules.Any(molecule =>
-                string.Equals(molecule.Name, moleculeName, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(molecule.SmilesString, smiles, StringComparison.Ordinal)))
+        var hasSmiles = !string.IsNullOrWhiteSpace(SmilesString);
+        var hasJobId = !string.IsNullOrWhiteSpace(JobId);
+        WorkflowGeometrySource? source = (hasSmiles, hasJobId) switch
         {
-            ErrorMessage = "This molecule has already been added.";
+            (true, true) => GeometrySourceRequested?.Invoke(),
+            (true, false) => WorkflowGeometrySource.Smiles,
+            (false, true) => WorkflowGeometrySource.JobId,
+            _ => null
+        };
+
+        if (!hasSmiles && !hasJobId)
+        {
+            ErrorMessage = "Enter a SMILES string or a Job ID.";
+            return;
+        }
+
+        if (source is null)
+            return;
+
+        var name = MoleculeName.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            ErrorMessage = "Enter a molecule name.";
             return;
         }
 
         try
         {
-            if (!Molecule.IsValidSmiles(smiles))
+            var selection = source == WorkflowGeometrySource.Smiles
+                ? CreateFromSmiles(name)
+                : CreateFromJobId(name);
+
+            if (Molecules.Any(molecule =>
+                    (!string.IsNullOrWhiteSpace(selection.JobId) &&
+                     string.Equals(molecule.Selection.JobId, selection.JobId, StringComparison.OrdinalIgnoreCase)) ||
+                    (string.IsNullOrWhiteSpace(selection.JobId) &&
+                     string.IsNullOrWhiteSpace(molecule.Selection.JobId) &&
+                     string.Equals(molecule.Selection.SmilesString, selection.SmilesString, StringComparison.Ordinal))))
             {
-                ErrorMessage = "The SMILES string is invalid.";
+                ErrorMessage = "This molecule or job has already been added.";
                 return;
             }
 
-            var previewPath = CreatePreview(smiles);
-            var molecule = new WorkflowMoleculeViewModel(moleculeName, smiles, previewPath);
-            molecule.SelectionChanged += OnMoleculeSelectionChanged;
-            Molecules.Add(molecule);
+            Molecules.Add(new WorkflowMoleculeViewModel(selection));
             MoleculeName = string.Empty;
             SmilesString = string.Empty;
+            JobId = string.Empty;
+            OnPropertyChanged(nameof(SelectedGeometries));
         }
         catch (Exception exception) when (
-            exception is IOException or InvalidOperationException or UnauthorizedAccessException or
-                System.ComponentModel.Win32Exception)
+            exception is ArgumentException or IOException or InvalidOperationException or
+                UnauthorizedAccessException or System.ComponentModel.Win32Exception or JsonException)
         {
-            ErrorMessage = $"Could not draw the molecule structure: {exception.Message}";
+            ErrorMessage = exception.Message;
         }
     }
 
-    private string CreatePreview(string smiles)
+    private WorkflowGeometrySelection CreateFromSmiles(string name)
     {
-        var previewDirectory = Path.Combine(
-            Config.UserDataDirectory,
-            "WorkflowMoleculePreviews",
-            Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(previewDirectory);
-        var result = _pythonBridge.ExecuteScriptWithStatus(
-            "DrawPngFromSmiles.py",
-            [smiles, previewDirectory]);
-        if (result.exitCode != 0)
-            throw new InvalidOperationException(
-                string.IsNullOrWhiteSpace(result.stderr)
-                    ? $"Preview script exited with code {result.exitCode}."
-                    : result.stderr.Trim());
+        var smiles = SmilesString.Trim();
+        if (string.IsNullOrWhiteSpace(smiles))
+            throw new ArgumentException("Enter a SMILES string to create a new geometry.");
 
-        var imagePath = Path.Combine(previewDirectory, "structure.png");
-        if (!File.Exists(imagePath))
-            throw new FileNotFoundException(
-                "The molecule preview script did not create an image.",
-                imagePath);
+        if (!Molecule.IsValidSmiles(smiles))
+            throw new ArgumentException("The SMILES string is invalid.");
 
-        return imagePath;
+        var coordinatesJson = _pythonBridge.ExecuteScript("CoordBuilder.py", [smiles]);
+        var atoms = JsonSerializer.Deserialize<Atom[]>(
+            coordinatesJson,
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        if (atoms is not { Length: > 0 })
+            throw new InvalidOperationException("No 3D coordinates could be generated from the SMILES string.");
+
+        return new WorkflowGeometrySelection(name, smiles, null, atoms);
     }
 
-    private void OnMoleculeSelectionChanged()
+    private WorkflowGeometrySelection CreateFromJobId(string name)
     {
+        var jobId = JobId.Trim();
+        if (string.IsNullOrWhiteSpace(jobId))
+            throw new ArgumentException("Enter a Job ID to load an existing geometry.");
+        if (_jobFinder is null)
+            throw new InvalidOperationException("Local calculation lookup is not available.");
+
+        var calculation = _jobFinder.GetLocalCalculationByJobId(jobId);
+        if (calculation is null)
+            throw new ArgumentException($"No local calculation was found for Job ID '{jobId}'.");
+
+        if (calculation.GaussianParameters?.Jobtype != JobTypes.GeometryOptimization ||
+            calculation.MetaData?.JobState != JobState.Successful ||
+            calculation.Results?.GeometryValid != true ||
+            calculation.Results.NormalTermination != true ||
+            calculation.Molecule?.Atoms is not { Length: > 0 } ||
+            string.IsNullOrWhiteSpace(calculation.Molecule.SmilesString))
+        {
+            throw new ArgumentException(
+                $"The calculation for Job ID '{jobId}' is not a successful geometry optimization with a valid saved geometry.");
+        }
+
+        return new WorkflowGeometrySelection(
+            name,
+            calculation.Molecule.SmilesString,
+            jobId,
+            calculation.Molecule.Atoms,
+            calculation);
+    }
+
+    private void RemoveMolecule(WorkflowMoleculeViewModel? molecule)
+    {
+        if (molecule is null || !Molecules.Remove(molecule))
+            return;
+
         OnPropertyChanged(nameof(SelectedGeometries));
-        CommandManager.InvalidateRequerySuggested();
     }
 }
 
 public sealed class WorkflowMoleculeViewModel : ViewModelBase
 {
-    private bool _isNewGeometrySelected;
-
-    public WorkflowMoleculeViewModel(
-        string name,
-        string smilesString,
-        string? previewPath,
-        IEnumerable<WorkflowGeometryViewModel>? existingGeometries = null)
+    public WorkflowMoleculeViewModel(WorkflowGeometrySelection selection)
     {
-        Name = name;
-        SmilesString = smilesString;
-        PreviewPath = previewPath;
-        ExistingGeometries = new ObservableCollection<WorkflowGeometryViewModel>(
-            existingGeometries ?? []);
-        foreach (var geometry in ExistingGeometries)
-            geometry.SelectionChanged = OnExistingGeometrySelectionChanged;
+        Selection = selection;
     }
 
-    public string Name { get; }
-    public string SmilesString { get; }
-    public string? PreviewPath { get; }
-    public ObservableCollection<WorkflowGeometryViewModel> ExistingGeometries { get; }
-    public bool IsNewGeometrySelected
-    {
-        get => _isNewGeometrySelected;
-        set
-        {
-            if (!SetProperty(ref _isNewGeometrySelected, value))
-                return;
-            if (value)
-            {
-                foreach (var geometry in ExistingGeometries)
-                    geometry.IsSelected = false;
-            }
-            SelectionChanged?.Invoke();
-        }
-    }
-
-    public event Action? SelectionChanged;
-
-    public BitmapImage? PreviewImage
-    {
-        get
-        {
-            if (string.IsNullOrWhiteSpace(PreviewPath) || !File.Exists(PreviewPath))
-                return null;
-
-            var image = new BitmapImage();
-            image.BeginInit();
-            image.UriSource = new Uri(PreviewPath, UriKind.Absolute);
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            image.EndInit();
-            image.Freeze();
-            return image;
-        }
-    }
-
-    public void SelectNewGeometry(bool selected)
-    {
-        IsNewGeometrySelected = selected;
-    }
-
-    public IEnumerable<WorkflowGeometrySelection> GetSelectedGeometries()
-    {
-        if (IsNewGeometrySelected)
-        {
-            yield return new WorkflowGeometrySelection(Name, SmilesString, null);
-            yield break;
-        }
-
-        foreach (var geometry in ExistingGeometries.Where(geometry => geometry.IsSelected))
-        {
-            yield return new WorkflowGeometrySelection(
-                Name,
-                SmilesString,
-                geometry.Calculation);
-        }
-    }
-
-    private void OnExistingGeometrySelectionChanged(
-        WorkflowGeometryViewModel changedGeometry,
-        bool selected)
-    {
-        if (selected)
-            IsNewGeometrySelected = false;
-        SelectionChanged?.Invoke();
-    }
-}
-
-public sealed class WorkflowGeometryViewModel : ViewModelBase
-{
-    private bool _isSelected;
-
-    public WorkflowGeometryViewModel(Calculation calculation)
-    {
-        Calculation = calculation;
-    }
-
-    public Calculation Calculation { get; }
-    public string JobId => Calculation.MetaData!.JobId!;
-    public bool IsSelected
-    {
-        get => _isSelected;
-        set
-        {
-            if (!SetProperty(ref _isSelected, value))
-                return;
-            SelectionChanged?.Invoke(this, value);
-        }
-    }
-
-    internal Action<WorkflowGeometryViewModel, bool>? SelectionChanged { get; set; }
+    public WorkflowGeometrySelection Selection { get; }
+    public string Name => Selection.MoleculeName;
+    public string SmilesString => Selection.SmilesString;
+    public string SourceDescription => string.IsNullOrWhiteSpace(Selection.JobId)
+        ? $"SMILES: {Selection.SmilesString}"
+        : $"Job ID: {Selection.JobId}";
 }
 
 public sealed record WorkflowGeometrySelection(
     string MoleculeName,
     string SmilesString,
-    Calculation? ExistingCalculation);
+    string? JobId,
+    Atom[] GeometryAtoms,
+    Calculation? ExistingCalculation = null);

@@ -51,7 +51,7 @@ public class GaussianParameters
         sb.AppendLine($"%NProcShared={NProc}");
         if (!string.IsNullOrWhiteSpace(OldChkPath))
         {
-            sb.AppendLine($"%oldchk=/home/{cfg.ClusterUsername}/{OldChkPath}");
+            sb.AppendLine($"%oldchk={ResolveClusterCheckpointPath(OldChkPath, cfg)}");
         }
         sb.AppendLine("%Chk=gauss.chk");
         sb.AppendLine($"%mem={Memory}GB");
@@ -86,7 +86,7 @@ public class GaussianParameters
         sb.AppendLine($"%NProcShared={NProc}");
         if (!string.IsNullOrWhiteSpace(OldChkPath))
         {
-            sb.AppendLine($"%oldchk=/home/{cfg.ClusterUsername}/{OldChkPath}");
+            sb.AppendLine($"%oldchk={ResolveClusterCheckpointPath(OldChkPath, cfg)}");
         }
         sb.AppendLine("%Chk=gauss.chk");
         sb.AppendLine($"%mem={Memory}GB");
@@ -100,6 +100,30 @@ public class GaussianParameters
         sb.AppendLine(routeBuilder.ToString());
 
         return sb.ToString();
+    }
+
+    public static string ResolveClusterCheckpointPath(string oldChkPath, Config config)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(oldChkPath);
+        ArgumentNullException.ThrowIfNull(config);
+
+        var normalizedPath = oldChkPath.Replace('\\', '/');
+        if (normalizedPath.StartsWith("/", StringComparison.Ordinal))
+            return normalizedPath;
+
+        var clusterBasePath = config.ClusterRechnungenPath
+            .Replace('\\', '/')
+            .TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(clusterBasePath))
+        {
+            clusterBasePath = $"/home/{config.ClusterUsername}";
+        }
+        else if (!clusterBasePath.StartsWith("/", StringComparison.Ordinal))
+        {
+            clusterBasePath = $"/home/{config.ClusterUsername}/{clusterBasePath.TrimStart('/')}";
+        }
+
+        return $"{clusterBasePath}/{normalizedPath.TrimStart('/')}";
     }
 
     public string GetScanContext()

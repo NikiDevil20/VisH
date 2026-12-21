@@ -1,4 +1,3 @@
-using Serilog;
 using VisH.Model.GeneralUtils.Hilbert;
 
 
@@ -47,24 +46,89 @@ public class Runner
         return jobIds;
     }
 
-    private string[] ParseJobIds(string unparsedJobIds, int jobCount)
+    public static string[] ParseJobIds(string unparsedJobIds, int jobCount)
     {
-        var splitLines = unparsedJobIds.Split('\n');
-        var jobIds = new List<string>();
+        ArgumentNullException.ThrowIfNull(unparsedJobIds);
+        ArgumentOutOfRangeException.ThrowIfNegative(jobCount);
 
-        foreach (var line in splitLines)
+        var jobIds = new string[jobCount];
+        var submittedJobs = new bool[jobCount];
+        int? currentJobIndex = null;
+        string? currentJobId = null;
+
+        foreach (var rawLine in unparsedJobIds.Split(
+                     ['\r', '\n'],
+                     StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            if (!line.StartsWith("__"))
+            if (TryParseMarker(rawLine, "__start_", out var startIndex))
             {
-                jobIds.Add(line.Trim());
+                if (currentJobIndex.HasValue)
+                    throw new InvalidOperationException(
+                        "A job submission start marker was encountered before the previous job ended.");
+                if (startIndex >= jobCount)
+                    throw new InvalidOperationException(
+                        $"The submission output contains unexpected job index {startIndex}.");
+                if (submittedJobs[startIndex])
+                    throw new InvalidOperationException(
+                        $"The submission output contains duplicate markers for job index {startIndex}.");
+
+                currentJobIndex = startIndex;
+                currentJobId = null;
+                continue;
+            }
+
+            if (TryParseMarker(rawLine, "__end_", out var endIndex))
+            {
+                if (currentJobIndex != endIndex)
+                    throw new InvalidOperationException(
+                        $"The submission output ended job index {endIndex} while " +
+                        $"job index {currentJobIndex?.ToString() ?? "none"} was active.");
+                if (string.IsNullOrWhiteSpace(currentJobId))
+                    throw new InvalidOperationException(
+                        $"The submission output contains no job ID for job index {endIndex}.");
+
+                jobIds[endIndex] = currentJobId;
+                submittedJobs[endIndex] = true;
+                currentJobIndex = null;
+                currentJobId = null;
+                continue;
+            }
+
+            if (currentJobIndex.HasValue)
+            {
+                if (currentJobId is not null)
+                    throw new InvalidOperationException(
+                        $"The submission output contains multiple job IDs for job index {currentJobIndex}.");
+
+                currentJobId = rawLine;
             }
         }
-        
-        if (jobIds.Count != jobCount)
+
+        if (currentJobIndex.HasValue)
+            throw new InvalidOperationException(
+                $"The submission output is missing the end marker for job index {currentJobIndex}.");
+        if (submittedJobs.Any(submitted => !submitted))
+            throw new InvalidOperationException(
+                $"The scheduler returned {submittedJobs.Count(submitted => submitted)} job IDs, " +
+                $"but {jobCount} were expected.");
+
+        return jobIds;
+    }
+
+    private static bool TryParseMarker(string line, string prefix, out int index)
+    {
+        index = -1;
+        if (!line.StartsWith(prefix, StringComparison.Ordinal) ||
+            !line.EndsWith("__", StringComparison.Ordinal))
         {
-            Log.Warning("The number of parsed job IDs does not match the expected count.");
+            return false;
         }
 
-        return jobIds.ToArray();
+        var indexText = line[prefix.Length..^2];
+        if (!int.TryParse(indexText, out index) || index < 0)
+            throw new InvalidOperationException(
+                $"The submission output contains an invalid marker '{line}'.");
+
+        return true;
     }
 }

@@ -6,6 +6,8 @@ public sealed class CalculationWorkflow
 {
     public string WorkflowId { get; set; } = string.Empty;
     public string WorkflowType { get; set; } = string.Empty;
+    public string MoleculeName { get; set; } = string.Empty;
+    public string WorkflowFolderName { get; set; } = string.Empty;
     public WorkflowState State { get; set; } = WorkflowState.Planned;
     public List<WorkflowNode> Nodes { get; set; } = [];
 

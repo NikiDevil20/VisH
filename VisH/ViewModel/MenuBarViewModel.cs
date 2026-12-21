@@ -9,6 +9,7 @@ using VisH.Model.GeneralUtils;
 using VisH.Model.GeneralUtils.FileHandling;
 using VisH.Model.GeneralUtils.Hilbert;
 using VisH.Model.PostRun;
+using VisH.Model.Workflow;
 using VisH.View.Windows;
 using VisH.View.Windows.SettingsWindow;
 using VisH.View.WorkflowWindow;
@@ -23,12 +24,18 @@ public class MenuBarViewModel : ViewModelBase
     private FileHandler _fileHandler;
     private readonly SshService _sshService;
     private readonly JobFinder _jobFinder;
+    private readonly WorkflowExecutionService _workflowExecutionService;
 
-    public MenuBarViewModel(FileHandler fileHandler, SshService sshService, JobFinder jobFinder)
+    public MenuBarViewModel(
+        FileHandler fileHandler,
+        SshService sshService,
+        JobFinder jobFinder,
+        WorkflowExecutionService workflowExecutionService)
     {
         _fileHandler = fileHandler;
         _sshService = sshService;
         _jobFinder = jobFinder;
+        _workflowExecutionService = workflowExecutionService;
     }
     
     private void NewCalc()
@@ -236,11 +243,28 @@ public class MenuBarViewModel : ViewModelBase
 
     private void NewWorkflow()
     {
-        Console.WriteLine("New workflow initialized.");
         var window = new NewWorkflowWindow(_jobFinder);
-        if (window.ShowDialog() == false)
+        if (window.ShowDialog() != true || window.LaunchRequest is null)
         {
             return;
         }
+
+        var results = _workflowExecutionService.Start(window.LaunchRequest);
+        var started = results.Count(result =>
+            result.Error is null && result.State != WorkflowState.Failed);
+        var summary = string.Join(
+            Environment.NewLine,
+            results.Select(result => result.Error is null
+                ? $"{result.MoleculeName}: {result.WorkflowFolderName ?? result.WorkflowId} ({result.State})"
+                : $"{result.MoleculeName}: failed to start - {result.Error}"));
+
+        MessageBox.Show(
+            Application.Current?.MainWindow,
+            $"{started} of {results.Count} workflow(s) started.{Environment.NewLine}{Environment.NewLine}{summary}",
+            "Workflow start",
+            MessageBoxButton.OK,
+            started == results.Count
+                ? MessageBoxImage.Information
+                : MessageBoxImage.Warning);
     }
 }

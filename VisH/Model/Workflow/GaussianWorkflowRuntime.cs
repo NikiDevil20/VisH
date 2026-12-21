@@ -45,11 +45,35 @@ public sealed class GaussianWorkflowRuntime
                 _sshService,
                 plan.Parameters)
         };
-        return CreateManager(factory);
+        var repository = plan.WorkflowDirectoryPath is null
+            ? new JsonWorkflowRepository(_repositoryDirectory)
+            : new JsonWorkflowRepository(
+                plan.WorkflowDirectoryPath,
+                "workflow.json");
+        return CreateManager(factory, repository);
+    }
+
+    public WorkflowManager CreateManagerForRecovery(string workflowDirectoryPath)
+    {
+        var repository = new JsonWorkflowRepository(
+            workflowDirectoryPath,
+            "workflow.json");
+        return new WorkflowManager(
+            new PersistedWorkflowSubmissionService(),
+            new JobManagerWorkflowStatusService(_jobManager),
+            repository);
     }
 
     private WorkflowManager CreateManager(
         IWorkflowCalculationFactory factory)
+    {
+        var repository = new JsonWorkflowRepository(_repositoryDirectory);
+        return CreateManager(factory, repository);
+    }
+
+    private WorkflowManager CreateManager(
+        IWorkflowCalculationFactory factory,
+        IWorkflowRepository repository)
     {
         var gateway = new FileHandlerSubmissionGateway(
             _fileHandler,
@@ -57,7 +81,6 @@ public sealed class GaussianWorkflowRuntime
         var submissionService = new WorkflowCalculationSubmissionService(
             factory,
             gateway);
-        var repository = new JsonWorkflowRepository(_repositoryDirectory);
         var statusService = new JobManagerWorkflowStatusService(_jobManager);
 
         return new WorkflowManager(
@@ -72,10 +95,14 @@ public sealed class GaussianWorkflowRuntime
         ArgumentNullException.ThrowIfNull(plan);
 
         var manager = CreateManager(plan);
-        var workflow = manager.Create(
-            plan.Workflow.WorkflowId,
-            plan.Workflow.WorkflowType,
-            plan.Workflow.Nodes);
+        var workflow = manager.Create(plan.Workflow);
         return manager.Start(workflow);
+    }
+
+    private sealed class PersistedWorkflowSubmissionService : IWorkflowSubmissionService
+    {
+        public WorkflowSubmissionResult Submit(WorkflowCalculationRequest request) =>
+            throw new InvalidOperationException(
+                $"Persisted workflow node '{request.NodeId}' has no submitted job and cannot be resumed without its launch settings.");
     }
 }

@@ -3,10 +3,9 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:local="clr-namespace:VisH.View.WorkflowWindow.WorkflowUsercontrols.Pages"
              mc:Ignorable="d"
              d:DesignHeight="520" d:DesignWidth="800">
-    <Grid Margin="12">
+    <Grid Margin="20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -15,16 +14,17 @@
         </Grid.RowDefinitions>
 
         <TextBlock Grid.Row="0"
-                   Text="Select molecules"
+                   Text="Add molecules"
                    FontSize="24"
                    FontWeight="Bold"
                    Foreground="{StaticResource PrimaryBlueBrush}"
-                   Margin="0,0,0,12"/>
+                   Margin="0,0,0,16"/>
 
-        <Grid Grid.Row="1" Margin="0,0,0,8">
+        <Grid Grid.Row="1" Margin="0,0,0,12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="2*"/>
                 <ColumnDefinition Width="3*"/>
+                <ColumnDefinition Width="2*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0" Margin="0,0,10,0">
@@ -37,11 +37,16 @@
                 <TextBox Text="{Binding MoleculeSelection.SmilesString, UpdateSourceTrigger=PropertyChanged}"
                          Padding="6"/>
             </StackPanel>
-            <Button Grid.Column="2"
-                    Content="Add Molecule"
+            <StackPanel Grid.Column="2" Margin="0,0,10,0">
+                <TextBlock Text="Job ID" Margin="0,0,0,4"/>
+                <TextBox Text="{Binding MoleculeSelection.JobId, UpdateSourceTrigger=PropertyChanged}"
+                         Padding="6"/>
+            </StackPanel>
+            <Button Grid.Column="3"
+                    Content="Add"
                     Command="{Binding MoleculeSelection.AddMoleculeCommand}"
                     VerticalAlignment="Bottom"
-                    Padding="14,7"/>
+                    Padding="16,7"/>
         </Grid>
 
         <TextBlock Grid.Row="2"
@@ -50,70 +55,37 @@
                    TextWrapping="Wrap"
                    Margin="0,0,0,8"/>
 
-        <ScrollViewer Grid.Row="3"
-                      HorizontalScrollBarVisibility="Auto"
-                      VerticalScrollBarVisibility="Disabled">
-            <ItemsControl ItemsSource="{Binding MoleculeSelection.Molecules}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <StackPanel Orientation="Horizontal"/>
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
+        <GroupBox Grid.Row="3" Header="Added molecules" Padding="8">
+            <ListBox ItemsSource="{Binding MoleculeSelection.Molecules}"
+                     BorderThickness="0">
+                <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <Border Width="280"
-                                Margin="0,0,12,8"
-                                Padding="10"
-                                BorderBrush="#B8B8B8"
-                                BorderThickness="1"
-                                CornerRadius="5">
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="150"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="*"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
-
-                                <Border Grid.Row="0" Background="White" Margin="0,0,0,6">
-                                    <Image Source="{Binding PreviewImage}"
-                                           Stretch="Uniform"
-                                           HorizontalAlignment="Stretch"
-                                           VerticalAlignment="Stretch"/>
-                                </Border>
-                                <TextBlock Grid.Row="1"
-                                           Text="{Binding Name}"
-                                           FontSize="16"
-                                           FontWeight="Bold"
-                                           TextTrimming="CharacterEllipsis"
-                                           Margin="0,0,0,8"/>
-
-                                <GroupBox Grid.Row="2" Header="Existing valid geometries" Padding="6">
-                                    <ScrollViewer VerticalScrollBarVisibility="Auto"
-                                                  HorizontalScrollBarVisibility="Disabled">
-                                        <ItemsControl ItemsSource="{Binding ExistingGeometries}">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <CheckBox Content="{Binding JobId}"
-                                                              IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                                              Margin="2,4"/>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </ScrollViewer>
-                                </GroupBox>
-
-                                <ToggleButton Grid.Row="3"
-                                              Content="New Geometry"
-                                              IsChecked="{Binding IsNewGeometrySelected, Mode=TwoWay}"
-                                              HorizontalAlignment="Stretch"
-                                              Padding="8,5"
-                                              Margin="2,8,0,0"/>
-                            </Grid>
-                        </Border>
+                        <Grid Margin="2,5">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="2*"/>
+                                <ColumnDefinition Width="5*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Text="{Binding Name}"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,12,0"/>
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding SourceDescription}"
+                                       TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,12,0"/>
+                            <Button Grid.Column="2"
+                                    Content="Remove"
+                                    Command="{Binding DataContext.MoleculeSelection.RemoveMoleculeCommand,
+                                                      RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                    CommandParameter="{Binding}"
+                                    Padding="8,3"/>
+                        </Grid>
                     </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </ScrollViewer>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </GroupBox>
     </Grid>
 </UserControl>

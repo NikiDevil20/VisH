@@ -1,0 +1,31 @@
+﻿<Window x:Class="VisH.View.WorkflowWindow.GeometrySourceDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Geometry source"
+        SizeToContent="WidthAndHeight"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize">
+    <StackPanel Margin="20" MinWidth="320">
+        <TextBlock Text="SMILES or Job-ID?"
+                   FontSize="18"
+                   FontWeight="SemiBold"
+                   Margin="0,0,0,16"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="SMILES"
+                    IsDefault="True"
+                    MinWidth="90"
+                    Margin="0,0,8,0"
+                    Padding="10,6"
+                    Click="SelectSmiles_Click"/>
+            <Button Content="Job-ID"
+                    MinWidth="90"
+                    Margin="0,0,8,0"
+                    Padding="10,6"
+                    Click="SelectJobId_Click"/>
+            <Button Content="Cancel"
+                    IsCancel="True"
+                    MinWidth="90"
+                    Padding="10,6"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

@@ -36,6 +36,8 @@ public sealed class FileHandlerSubmissionGateway : ICalculationSubmissionGateway
     {
         if (dependencyNodes.Count == 0)
             return;
+        if (!string.IsNullOrWhiteSpace(calculation.GaussianParameters?.DependencyJobId))
+            return;
 
         if (calculation.Paths?.ChkFile is null)
             throw new InvalidOperationException(

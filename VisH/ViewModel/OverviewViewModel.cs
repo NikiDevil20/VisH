@@ -11,6 +11,7 @@ using VisH.Model.GeneralUtils.Hilbert;
 using VisH.Model.CalculationObject;
 using VisH.Model.PostRun;
 using VisH.Model.WPFDisplayObjects;
+using VisH.Model.Workflow;
 
 namespace VisH.ViewModel;
 
@@ -218,6 +219,13 @@ public class OverviewViewModel : ViewModelBase
         
         SetMoleculeImage(SelectedPath);
 
+        var workflowManifest = TryGetFileWithEnding(SelectedPath, "workflow.json");
+        if (workflowManifest is not null)
+        {
+            DisplayWorkflowProperties(workflowManifest);
+            return;
+        }
+
         if (IsEddDirectory(SelectedPath))
         {
             DisplayEddProperties(SelectedPath);
@@ -250,6 +258,114 @@ public class OverviewViewModel : ViewModelBase
         SetSpectrum(calculation);
         SetMoleculeViewer(calculation);
         HasValidSelection = true;
+    }
+
+    private void DisplayWorkflowProperties(FileExtension manifestFile)
+    {
+        ClearProperties();
+
+        CalculationWorkflow workflow;
+        try
+        {
+            workflow = JsonSerializer.Deserialize<CalculationWorkflow>(
+                           File.ReadAllText(manifestFile.GetPath(PathType.Local)),
+                           new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+                       ?? throw new InvalidDataException("Die Workflowdatei ist leer.");
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            MoleculeViewerMessage = $"Workflowdaten konnten nicht gelesen werden: {exception.Message}";
+            HasValidSelection = false;
+            return;
+        }
+
+        MoleculeName = string.IsNullOrWhiteSpace(workflow.MoleculeName)
+            ? workflow.WorkflowFolderName
+            : workflow.MoleculeName;
+        MetaDataGridItems.Add(new DataGridItem("Workflow", workflow.WorkflowType));
+        MetaDataGridItems.Add(new DataGridItem("Workflow ID", workflow.WorkflowId));
+        MetaDataGridItems.Add(new DataGridItem("Status", workflow.State.ToString()));
+        MetaDataGridItems.Add(new DataGridItem(
+            "Fortschritt",
+            $"{workflow.CompletedNodeCount}/{workflow.TotalNodeCount} ({workflow.CompletionPercentage:F0} %)"));
+
+        Calculation? optimization = null;
+        string? optimizationPath = null;
+        Calculation? timeDependent = null;
+
+        foreach (var node in workflow.Nodes)
+        {
+            MetaDataGridItems.Add(new DataGridItem(
+                $"{node.Role} - Status",
+                node.State.ToString()));
+            MetaDataGridItems.Add(new DataGridItem(
+                $"{node.Role} - Job-ID",
+                node.JobId ?? ""));
+            if (!string.IsNullOrWhiteSpace(node.Error))
+            {
+                MetaDataGridItems.Add(new DataGridItem(
+                    $"{node.Role} - Fehler",
+                    node.Error));
+            }
+
+            Calculation? calculation;
+            try
+            {
+                calculation = LoadWorkflowCalculation(node);
+            }
+            catch (Exception exception) when (
+                exception is IOException or UnauthorizedAccessException or JsonException)
+            {
+                MetaDataGridItems.Add(new DataGridItem(
+                    $"{node.Role} - Ergebnisfehler",
+                    exception.Message));
+                continue;
+            }
+
+            var results = calculation?.Results ?? node.CalculationResults;
+            if (results?.ScfEnergies.Length > 0)
+            {
+                EnergiesGridItems.Add(new DataGridItem(
+                    $"{node.Role} - Gesamtenergie (Hartree)",
+                    results.ScfEnergies[^1].ToString("F6", CultureInfo.CurrentCulture)));
+            }
+
+            if (calculation is null)
+                continue;
+
+            calculation.Results ??= node.CalculationResults;
+            if (node.JobType == JobTypes.GeometryOptimization && optimization is null)
+            {
+                optimization = calculation;
+                optimizationPath = node.CalculationPath;
+            }
+            else if (node.JobType == JobTypes.TimeDependant && timeDependent is null)
+            {
+                timeDependent = calculation;
+            }
+        }
+
+        if (timeDependent is not null)
+            SetSpectrum(timeDependent);
+        if (optimization is not null)
+            SetMoleculeViewer(optimization, optimizationPath);
+
+        HasValidSelection = true;
+    }
+
+    private static Calculation? LoadWorkflowCalculation(WorkflowNode node)
+    {
+        if (string.IsNullOrWhiteSpace(node.CalculationPath))
+            return null;
+
+        var calculationJson = Path.Combine(node.CalculationPath, "calculation.json");
+        if (!File.Exists(calculationJson))
+            return null;
+
+        return JsonSerializer.Deserialize<Calculation>(
+            File.ReadAllText(calculationJson),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
     }
 
     private void DisplayEddProperties(DirectoryExtension directory)
@@ -301,7 +417,9 @@ public class OverviewViewModel : ViewModelBase
     private static bool IsEddDirectory(DirectoryExtension directory) =>
         directory.GetFileName().EndsWith("_edd", StringComparison.OrdinalIgnoreCase);
 
-    private void SetMoleculeViewer(Calculation calculation)
+    private void SetMoleculeViewer(
+        Calculation calculation,
+        string? calculationDirectoryPath = null)
     {
         IsMoleculeViewerVisible = false;
         MoleculeViewerMessage = string.Empty;
@@ -340,7 +458,8 @@ public class OverviewViewModel : ViewModelBase
             return;
         }
 
-        var calculationDirectory = SelectedPath?.GetPath(PathType.Local);
+        var calculationDirectory = calculationDirectoryPath ??
+                                   SelectedPath?.GetPath(PathType.Local);
         if (string.IsNullOrWhiteSpace(calculationDirectory))
         {
             MoleculeViewerMessage = "Das Rechnungsverzeichnis ist nicht verfügbar.";

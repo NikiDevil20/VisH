@@ -19,5 +19,6 @@ public record BundledConstructionParameters(
     Atom[]? GeometryAtoms,
     string? OptionalKeywords,
     bool? DispersionCorrection,
-    string? ScanContext
+    string? ScanContext,
+    int? Multiplicity = null
     );

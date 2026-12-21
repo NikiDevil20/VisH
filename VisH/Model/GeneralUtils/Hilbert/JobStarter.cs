@@ -28,11 +28,14 @@ public class JobStarter
         var fullCommand = ChainCommand("qsub gstart", calculationClusterDirectories);
         
         var cmd = _sshService.CommandClient.RunCommand(fullCommand);
-        
-        if (cmd.Error != "")
+
+        if (cmd.ExitStatus != 0)
         {
-            var ex = new Exception($"Error occurred while running job: {cmd.Error}");
-            Log.Error(ex, "Error occurred while running job");
+            var details = string.IsNullOrWhiteSpace(cmd.Error) ? cmd.Result : cmd.Error;
+            var exception = new InvalidOperationException(
+                $"Job submission failed with exit status {cmd.ExitStatus}: {details.Trim()}");
+            Log.Error(exception, "Error occurred while submitting jobs");
+            throw exception;
         }
 
         return cmd.Result;

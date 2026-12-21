@@ -53,6 +53,43 @@ public sealed class WorkflowManagerTests
     }
 
     [Fact]
+    public void StartSubmitsSchedulerDependentJobsWithoutWaitingForCompletion()
+    {
+        using var fixture = new WorkflowFixture();
+        var manager = fixture.CreateManager();
+        var workflow = manager.Create(
+            "emission-scheduler-dependent",
+            "Emission",
+            [
+                new WorkflowNode
+                {
+                    NodeId = "optimization",
+                    Role = "S1Optimization",
+                    JobType = JobTypes.GeometryOptimization
+                },
+                new WorkflowNode
+                {
+                    NodeId = "td",
+                    Role = "EmissionSpectrum",
+                    JobType = JobTypes.TimeDependant,
+                    DependsOn = ["optimization"],
+                    DependencyPolicy = WorkflowDependencyPolicy.SchedulerAfterOk
+                }
+            ]);
+
+        manager.Start(workflow);
+
+        Assert.Equal(2, fixture.Submissions.Count);
+        Assert.Equal(["job-1"], fixture.Submissions[1].DependencyJobIds);
+        Assert.Equal(
+            WorkflowDependencyPolicy.SchedulerAfterOk,
+            fixture.Submissions[1].DependencyPolicy);
+        Assert.Equal(
+            WorkflowNodeState.Submitted,
+            workflow.Nodes.Single(node => node.NodeId == "td").State);
+    }
+
+    [Fact]
     public void RefreshPropagatesStatusesAndCompletesWorkflow()
     {
         using var fixture = new WorkflowFixture();

@@ -1,3 +1,4 @@
+using System.IO;
 using VisH.Model.CalculationObject;
 using VisH.Model.CalculationUtils;
 using VisH.Model.Enums;
@@ -39,11 +40,16 @@ public sealed class GaussianWorkflowCalculationFactory : IWorkflowCalculationFac
         return request.JobType switch
         {
             JobTypes.GeometryOptimization =>
-                CalculationBuilder.GeometryOptimization(parameters, _sshService),
+                CalculationBuilder.GeometryOptimization(
+                    parameters,
+                    _sshService,
+                    GetWorkflowPathPrefix(request, parameters)),
             JobTypes.TimeDependant => CreateTimeDependent(
+                request,
                 parameters,
                 dependencyNodes),
             JobTypes.SinglePoint => CreateSinglePoint(
+                request,
                 parameters,
                 dependencyNodes),
             _ => throw new NotSupportedException(
@@ -52,6 +58,7 @@ public sealed class GaussianWorkflowCalculationFactory : IWorkflowCalculationFac
     }
 
     private Calculation CreateTimeDependent(
+        WorkflowCalculationRequest request,
         BundledConstructionParameters parameters,
         IReadOnlyList<WorkflowNode> dependencyNodes)
     {
@@ -63,10 +70,12 @@ public sealed class GaussianWorkflowCalculationFactory : IWorkflowCalculationFac
             parameters,
             jobId,
             checkpointPath,
-            _sshService);
+            _sshService,
+            relativePathPrefix: GetWorkflowPathPrefix(request, parameters));
     }
 
     private Calculation CreateSinglePoint(
+        WorkflowCalculationRequest request,
         BundledConstructionParameters parameters,
         IReadOnlyList<WorkflowNode> dependencyNodes)
     {
@@ -74,7 +83,20 @@ public sealed class GaussianWorkflowCalculationFactory : IWorkflowCalculationFac
         return CalculationBuilder.SinglePoint(
             parameters,
             GetJobId(dependency),
-            _sshService);
+            _sshService,
+            useSchedulerDependency: request.DependencyPolicy ==
+                                    WorkflowDependencyPolicy.SchedulerAfterOk,
+            relativePathPrefix: GetWorkflowPathPrefix(request, parameters));
+    }
+
+    private static string GetWorkflowPathPrefix(
+        WorkflowCalculationRequest request,
+        BundledConstructionParameters parameters)
+    {
+        var workflowDirectoryName = string.IsNullOrWhiteSpace(request.WorkflowFolderName)
+            ? request.WorkflowId
+            : request.WorkflowFolderName;
+        return Path.Combine(parameters.MoleculeName, workflowDirectoryName);
     }
 
     private static WorkflowNode GetSingleDependency(

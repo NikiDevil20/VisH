@@ -5,7 +5,8 @@ namespace VisH.Model.Workflow;
 
 public sealed record WorkflowPlan(
     CalculationWorkflow Workflow,
-    IReadOnlyDictionary<string, BundledConstructionParameters> Parameters);
+    IReadOnlyDictionary<string, BundledConstructionParameters> Parameters,
+    string? WorkflowDirectoryPath = null);
 
 public static class EmissionWorkflowDefinition
 {
@@ -44,7 +45,8 @@ public static class EmissionWorkflowDefinition
                     JobType = JobTypes.TimeDependant,
                     Cpus = timeDependentParameters.NProcs,
                     MemoryGb = timeDependentParameters.Memory,
-                    DependsOn = ["excited-state-optimization"]
+                    DependsOn = ["excited-state-optimization"],
+                    DependencyPolicy = WorkflowDependencyPolicy.SchedulerAfterOk
                 }
             ]
         };

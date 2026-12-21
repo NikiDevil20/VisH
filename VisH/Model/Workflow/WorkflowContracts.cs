@@ -12,7 +12,9 @@ public sealed record WorkflowCalculationRequest(
     int Cpus,
     int MemoryGb,
     IReadOnlyList<string> DependencyJobIds,
-    IReadOnlyList<WorkflowNode>? DependencyNodes = null);
+    IReadOnlyList<WorkflowNode>? DependencyNodes = null,
+    WorkflowDependencyPolicy DependencyPolicy = WorkflowDependencyPolicy.WaitForSuccess,
+    string? WorkflowFolderName = null);
 
 public sealed record WorkflowSubmissionResult(
     string JobId,
@@ -56,6 +58,20 @@ public sealed class WorkflowCalculationSubmissionService : IWorkflowSubmissionSe
         var calculation = _factory.Create(request, request.DependencyNodes ?? []);
         if (calculation.MetaData is null)
             throw new InvalidOperationException("The workflow calculation has no metadata.");
+        if (request.DependencyPolicy == WorkflowDependencyPolicy.SchedulerAfterOk)
+        {
+            var expectedDependencyJobIds = string.Join(":", request.DependencyJobIds);
+            if (string.IsNullOrWhiteSpace(expectedDependencyJobIds) ||
+                !string.Equals(
+                    calculation.GaussianParameters?.DependencyJobId,
+                    expectedDependencyJobIds,
+                    StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Workflow node '{request.NodeId}' requires scheduler afterok dependencies, " +
+                    "but its calculation does not contain the matching dependency job IDs.");
+            }
+        }
 
         var jobId = _submissionGateway.Submit(
             calculation,
@@ -73,7 +89,7 @@ public sealed class WorkflowCalculationSubmissionService : IWorkflowSubmissionSe
                     Type = "Checkpoint",
                     ProducerNodeId = request.NodeId,
                     RelativePath = string.Join(
-                        Path.DirectorySeparatorChar,
+                        '/',
                         calculation.Paths.RelativeDirectory.RelativePath.Append("gauss.chk"))
                 }
             };

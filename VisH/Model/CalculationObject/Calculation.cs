@@ -18,6 +18,7 @@ public class Calculation
     public Results? Results { get; set; }
     public GaussianParameters? GaussianParameters { get; set; }
     public Molecule? Molecule { get; set; }
+    public string? RelativeDirectoryPath { get; set; }
     
     private SshService _sshService;
     [JsonIgnore]
@@ -86,7 +87,9 @@ public class Calculation
         GaussianParameters = gaussianParameters;
     }
 
-    public void AddPaths(string? relativePathOverride = null)
+    public void AddPaths(
+        string? relativePathOverride = null,
+        string? relativePathPrefix = null)
     {
         if (MetaData == null)
         {
@@ -109,8 +112,15 @@ public class Calculation
             throw ex;
         }
 
-        var paths = new Paths(MetaData, Molecule, GaussianParameters, _sshService, relativePathOverride);
+        var paths = new Paths(
+            MetaData,
+            Molecule,
+            GaussianParameters,
+            _sshService,
+            relativePathOverride,
+            relativePathPrefix);
         
+        RelativeDirectoryPath = string.Join('/', paths.RelativeDirectory.RelativePath);
         Log.Information(
             "Paths for job {JobName} added to calculation.",
             MetaData.JobName);
@@ -326,7 +336,7 @@ public class Calculation
         
         calculation._sshService = sshService;
         if (calculation.MetaData != null && calculation.Molecule != null && calculation.GaussianParameters != null)
-            calculation.AddPaths();
+            calculation.AddPaths(calculation.RelativeDirectoryPath);
 
         return calculation;
     }

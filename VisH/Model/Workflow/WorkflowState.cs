@@ -24,3 +24,9 @@ public enum WorkflowNodeKind
     Calculation,
     Processing
 }
+
+public enum WorkflowDependencyPolicy
+{
+    WaitForSuccess,
+    SchedulerAfterOk
+}

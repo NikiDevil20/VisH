@@ -45,7 +45,8 @@ public static class EddWorkflowDefinition
                     JobType = JobTypes.ElectronDensityDifference,
                     Cpus = densityParameters.NProcs,
                     MemoryGb = densityParameters.Memory,
-                    DependsOn = ["source-optimization"]
+                    DependsOn = ["source-optimization"],
+                    DependencyPolicy = WorkflowDependencyPolicy.SchedulerAfterOk
                 },
                 new WorkflowNode
                 {
@@ -54,14 +55,16 @@ public static class EddWorkflowDefinition
                     JobType = JobTypes.SinglePoint,
                     Cpus = groundStateParameters.NProcs,
                     MemoryGb = groundStateParameters.Memory,
-                    DependsOn = ["source-optimization"]
+                    DependsOn = ["source-optimization"],
+                    DependencyPolicy = WorkflowDependencyPolicy.SchedulerAfterOk
                 },
                 new WorkflowNode
                 {
                     NodeId = "edd-postprocessing",
                     Role = "EddPostProcessing",
                     JobType = JobTypes.EddPostProcessing,
-                    DependsOn = ["density-calculation", "ground-state-calculation"]
+                    DependsOn = ["density-calculation", "ground-state-calculation"],
+                    DependencyPolicy = WorkflowDependencyPolicy.SchedulerAfterOk
                 }
             ]
         };

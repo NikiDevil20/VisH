@@ -38,6 +38,10 @@ public sealed class JobManagerWorkflowStatusService : IWorkflowStatusService
             return JobState.Unknown;
 
         var calculation = Calculation.FromJson(calculationJson, _jobManager.SshService);
+        var localState = calculation.MetaData?.JobState;
+        if (localState is JobState.Successful or JobState.Failed)
+            return localState.Value;
+
         calculation.RefreshStatus();
         return calculation.MetaData?.JobState ?? JobState.Unknown;
     }

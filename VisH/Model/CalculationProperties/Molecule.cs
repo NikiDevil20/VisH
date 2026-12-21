@@ -15,6 +15,7 @@ public class Molecule
     public State State { get; set; }
     public int Charge { get; set; }
     public string SmilesString { get; set; }
+    public int? Multiplicity { get; set; }
 
     [JsonConstructor]
     public Molecule()
@@ -37,6 +38,7 @@ public class Molecule
         Charge = int.Parse(parameters.Charge);
         State = parameters.State;
         SmilesString = parameters.SmilesString;
+        Multiplicity = parameters.Multiplicity;
     }
     
     public override string ToString()
@@ -46,6 +48,14 @@ public class Molecule
 
     public int GetMultiplicity()
     {
+        if (Multiplicity is > 0)
+            return Multiplicity.Value;
+        if (Multiplicity.HasValue)
+            throw new ArgumentOutOfRangeException(
+                nameof(Multiplicity),
+                Multiplicity,
+                "Multiplicity must be greater than zero.");
+
         var electronCount = Atoms.Sum(atom => GetAtomicNumber(atom.Element)) - Charge;
         if (electronCount % 2 != 0)
             return 2;

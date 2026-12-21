@@ -75,7 +75,8 @@
             <Button Width="100"
                     Height="35"
                     Margin="0,0, 10, 5"
-                    Command="{Binding NextButtonCommand}">Next</Button>
+                    Command="{Binding NextButtonCommand}"
+                    Content="{Binding NextButtonText}"/>
                     
         </StackPanel>
         

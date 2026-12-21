@@ -1,6 +1,5 @@
 ﻿using System.IO;
 using System.Text.Json;
-using System.Windows.Documents;
 using Serilog;
 using VisH.Model.CalculationObject;
 using VisH.Model.Enums;
@@ -47,16 +46,23 @@ public class JobFinder
     private DirectoryExtension[] GetCalculationDirs(DirectoryExtension root)
     {
         var calculationDirectories = new List<DirectoryExtension>();
-
-        foreach (var molecule in root.GetContent().OfType<DirectoryExtension>())
+        var directories = new Stack<DirectoryExtension>(
+            root.GetContent().OfType<DirectoryExtension>());
+        while (directories.TryPop(out var directory))
         {
-            foreach (var state in molecule.GetContent().OfType<DirectoryExtension>())
+            var content = directory.GetContent();
+            if (content.OfType<FileExtension>().Any(file =>
+                    string.Equals(
+                        file.GetFileName(PathType.Cluster),
+                        "calculation.json",
+                        StringComparison.OrdinalIgnoreCase)))
             {
-                foreach (var calculation in state.GetContent().OfType<DirectoryExtension>())
-                {
-                    calculationDirectories.Add(calculation);
-                }
+                calculationDirectories.Add(directory);
+                continue;
             }
+
+            foreach (var childDirectory in content.OfType<DirectoryExtension>())
+                directories.Push(childDirectory);
         }
         
         return calculationDirectories.ToArray();
@@ -82,9 +88,13 @@ public class JobFinder
         return calculations.ToArray();
     }
 
-    public Calculation[] GetSuccessfulLocalGeometryCalculations(
+    public Calculation? GetLocalCalculationByJobId(
+        string jobId,
         string? calculationsRoot = null)
     {
+        if (string.IsNullOrWhiteSpace(jobId))
+            throw new ArgumentException("A job ID is required.", nameof(jobId));
+
         var root = calculationsRoot ?? Config.Load().LocalRechnungenPath;
         if (!Directory.Exists(root))
             throw new DirectoryNotFoundException(
@@ -96,7 +106,6 @@ public class JobFinder
             Converters = { new TimeSpanJsonConverter() }
         };
 
-        var calculations = new List<Calculation>();
         foreach (var jsonPath in Directory.EnumerateFiles(
                      root,
                      "calculation.json",
@@ -129,21 +138,16 @@ public class JobFinder
                 continue;
             }
 
-            if (calculation?.GaussianParameters?.Jobtype == JobTypes.GeometryOptimization &&
-                calculation.MetaData?.JobState == JobState.Successful &&
-                calculation.Results?.GeometryValid == true &&
-                !string.IsNullOrWhiteSpace(calculation.MetaData.JobId) &&
-                calculation.Molecule is not null &&
-                !string.IsNullOrWhiteSpace(calculation.Molecule.SmilesString))
+            if (string.Equals(
+                    calculation?.MetaData?.JobId,
+                    jobId.Trim(),
+                    StringComparison.OrdinalIgnoreCase))
             {
-                calculations.Add(calculation);
+                return calculation;
             }
         }
 
-        return calculations
-            .OrderBy(calculation => calculation.Molecule!.MoleculeName)
-            .ThenBy(calculation => calculation.MetaData!.JobId)
-            .ToArray();
+        return null;
     }
 
     private Calculation? CalculationMatchesProperty<TResult>(

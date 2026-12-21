@@ -8,6 +8,7 @@ using VisH.Model.GeneralUtils;
 using VisH.Model.GeneralUtils.FileHandling;
 using VisH.Model.GeneralUtils.Hilbert;
 using VisH.Model.PostRun;
+using VisH.Model.Workflow;
 
 namespace VisH.ViewModel;
 
@@ -17,6 +18,7 @@ public class StatusBarViewModel : ViewModelBase
     private readonly JobManager _jobManager;
     private readonly JobFinder _jobFinder;
     private readonly SshService _sshService;
+    private readonly WorkflowExecutionService? _workflowExecutionService;
     public ObservableCollection<CalcStatus> JobsOnCluster { get; } = new();
     private CalcStatus? _selectedCalcstatus;
     public CalcStatus? SelectedCalcstatus
@@ -41,12 +43,18 @@ public class StatusBarViewModel : ViewModelBase
     private bool _changeToClusterWasMade { get; set; }
     
     
-    public StatusBarViewModel(FileHandler fileHandler, JobManager jobManager, JobFinder jobFinder, SshService sshService)
+    public StatusBarViewModel(
+        FileHandler fileHandler,
+        JobManager jobManager,
+        JobFinder jobFinder,
+        SshService sshService,
+        WorkflowExecutionService? workflowExecutionService = null)
     {
         _fileHandler = fileHandler;
         _jobManager = jobManager;
         _jobFinder = jobFinder;
         _sshService = sshService;
+        _workflowExecutionService = workflowExecutionService;
         _changeToClusterWasMade = true;
         _fileHandler.ClusterChanged += () => RefreshJobList();
     }
@@ -139,6 +147,8 @@ public class StatusBarViewModel : ViewModelBase
         {
             JobsOnCluster.Add(status);
         }
+
+        _workflowExecutionService?.RefreshActive();
     }
     catch (Renci.SshNet.Common.SshAuthenticationException e)
     {

@@ -34,7 +34,12 @@ public sealed class GaussianEddWorkflowCalculationFactory : IWorkflowCalculation
         {
             "source-optimization" => CalculationBuilder.GeometryOptimization(
                 _sourceParameters,
-                _sshService),
+                _sshService,
+                Path.Combine(
+                    _sourceParameters.MoleculeName,
+                    string.IsNullOrWhiteSpace(request.WorkflowFolderName)
+                        ? request.WorkflowId
+                        : request.WorkflowFolderName)),
             "density-calculation" => GetEddPair(dependencyNodes).TimeDependent,
             "ground-state-calculation" => GetEddPair(dependencyNodes).GroundState,
             "edd-postprocessing" => CreatePostProcessing(dependencyNodes),

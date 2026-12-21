@@ -13,7 +13,8 @@ public static class CalculationBuilder
     
     public static Calculation GeometryOptimization(
         BundledConstructionParameters bundledParameters,
-        SshService sshService)
+        SshService sshService,
+        string? relativePathPrefix = null)
     {
         var metaData = new MetaData();
         var gaussianParameters = new GaussianParameters(bundledParameters);
@@ -25,7 +26,7 @@ public static class CalculationBuilder
         calculation.AddGaussianParameters(gaussianParameters);
         calculation.AddMolecule(molecule);
         
-        calculation.AddPaths();
+        calculation.AddPaths(relativePathPrefix: relativePathPrefix);
         calculation.GaussianParameters.AddKeywords(bundledParameters);
 
         return calculation;
@@ -36,7 +37,8 @@ public static class CalculationBuilder
         string geometryOptimizationJobId,
         string geometryOptimizationChkPath,
         SshService sshService,
-        bool useExistingCheckpoint = false)
+        bool useExistingCheckpoint = false,
+        string? relativePathPrefix = null)
     {
         if (string.IsNullOrWhiteSpace(geometryOptimizationJobId))
         {
@@ -62,7 +64,7 @@ public static class CalculationBuilder
         calculation.AddGaussianParameters(gaussianParameters);
         calculation.AddMolecule(molecule);
         calculation.AddMetaData(metaData);
-        calculation.AddPaths();
+        calculation.AddPaths(relativePathPrefix: relativePathPrefix);
         
         calculation.GaussianParameters.AddKeywords(bundledConstructionParameters);
 
@@ -72,7 +74,9 @@ public static class CalculationBuilder
     public static Calculation SinglePoint(
         BundledConstructionParameters bundledParameters,
         string geometryOptimizationJobId,
-        SshService sshService)
+        SshService sshService,
+        bool useSchedulerDependency = false,
+        string? relativePathPrefix = null)
     {
         if (string.IsNullOrWhiteSpace(geometryOptimizationJobId))
         {
@@ -87,14 +91,17 @@ public static class CalculationBuilder
         var metaData = new MetaData();
         var gaussianParameters = new GaussianParameters(bundledParameters)
         {
-            OldChkPath = null
+            OldChkPath = null,
+            DependencyJobId = useSchedulerDependency
+                ? geometryOptimizationJobId
+                : null
         };
 
         var calculation = new Calculation(sshService);
         calculation.AddGaussianParameters(gaussianParameters);
         calculation.AddMolecule(molecule);
         calculation.AddMetaData(metaData);
-        calculation.AddPaths();
+        calculation.AddPaths(relativePathPrefix: relativePathPrefix);
 
         calculation.GaussianParameters.AddKeywords(bundledParameters);
 

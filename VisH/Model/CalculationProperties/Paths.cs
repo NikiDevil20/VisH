@@ -34,7 +34,8 @@ public class Paths
         Molecule molecule,
         GaussianParameters gaussianParameters,
         SshService sshService,
-        string? relativePathOverride = null)
+        string? relativePathOverride = null,
+        string? relativePathPrefix = null)
     {
         _metaData = metaData;
         _molecule = molecule;
@@ -53,11 +54,13 @@ public class Paths
         var state = _molecule.State.ToString();
         var jobName = _metaData.JobName!;
         
-        var relativePath = relativePathOverride ?? Path.Combine(moleculeName, state, jobName);
+        var calculationPathRoot = relativePathPrefix ?? moleculeName;
+        var relativePath = relativePathOverride ??
+                           Path.Combine(calculationPathRoot, state, jobName);
         
         if (isNewCalculation && relativePathOverride == null)
         {
-            SetDirectory(relativePath);
+            SetDirectory(relativePath, calculationPathRoot);
         }
         else if (relativePathOverride != null)
         {
@@ -95,7 +98,7 @@ public class Paths
         _metaData.JobName = fullName;
     }
 
-    private void SetDirectory(string relativePath)
+    private void SetDirectory(string relativePath, string calculationPathRoot)
     {
         RelativeDirectory = new DirectoryExtension(relativePath, _sshService);
         if (!Directory.Exists(RelativeDirectory.GetPath()))
@@ -106,11 +109,10 @@ public class Paths
         while (Directory.Exists(RelativeDirectory.GetPath()))
         {
             var uniqueName = NameGenerator.GetUniqueCalculationName(_metaData.JobName);
-            var moleculeName = _molecule.MoleculeName;
             var state = _molecule.State.ToString();
             _metaData.JobName = uniqueName;
         
-            relativePath = Path.Combine(moleculeName, state, uniqueName);
+            relativePath = Path.Combine(calculationPathRoot, state, uniqueName);
             RelativeDirectory = new DirectoryExtension(relativePath, _sshService);
         }
         Directory.CreateDirectory(RelativeDirectory.GetPath());

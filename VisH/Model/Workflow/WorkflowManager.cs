@@ -1,3 +1,6 @@
+using System.IO;
+using System.Text.Json;
+using VisH.Model.CalculationObject;
 using VisH.Model.Enums;
 
 namespace VisH.Model.Workflow;
@@ -31,12 +34,17 @@ public sealed class WorkflowManager
         if (string.IsNullOrWhiteSpace(workflowType))
             throw new ArgumentException("Workflow type is required.", nameof(workflowType));
 
-        var workflow = new CalculationWorkflow
+        return Create(new CalculationWorkflow
         {
             WorkflowId = workflowId,
             WorkflowType = workflowType,
             Nodes = nodes.ToList()
-        };
+        });
+    }
+
+    public CalculationWorkflow Create(CalculationWorkflow workflow)
+    {
+        ArgumentNullException.ThrowIfNull(workflow);
         Validate(workflow);
         _repository.Save(workflow);
         return workflow;
@@ -99,8 +107,7 @@ public sealed class WorkflowManager
                     candidate.NodeId == dependencyId))
                 .ToArray();
 
-            if (dependencies.Any(dependency =>
-                    dependency.State != WorkflowNodeState.Successful))
+            if (!DependenciesAreReady(node, dependencies))
             {
                 node.State = WorkflowNodeState.WaitingForDependencies;
                 continue;
@@ -124,6 +131,7 @@ public sealed class WorkflowManager
                         dependencies));
                     node.Artifacts = result.Artifacts.ToList();
                     node.State = WorkflowNodeState.Successful;
+                    _repository.Save(workflow);
                     continue;
                 }
 
@@ -135,7 +143,9 @@ public sealed class WorkflowManager
                     node.Cpus,
                     node.MemoryGb,
                     dependencies.Select(dependency => dependency.JobId!).ToArray(),
-                    dependencies);
+                    dependencies,
+                    node.DependencyPolicy,
+                    workflow.WorkflowFolderName);
                 var submission = _submissionService.Submit(request);
                 node.JobId = submission.JobId;
                 node.CalculationPath = submission.CalculationPath;
@@ -148,7 +158,12 @@ public sealed class WorkflowManager
                 node.State = WorkflowNodeState.Failed;
                 node.Error = exception.Message;
             }
+
+            _repository.Save(workflow);
         }
+
+        foreach (var node in workflow.Nodes)
+            RefreshCalculationResults(node);
 
         workflow.State = workflow.Nodes.Any(node => node.State ==
                                                    WorkflowNodeState.Failed)
@@ -164,6 +179,10 @@ public sealed class WorkflowManager
 
     private static void Validate(CalculationWorkflow workflow)
     {
+        if (string.IsNullOrWhiteSpace(workflow.WorkflowId))
+            throw new ArgumentException("Workflow ID is required.");
+        if (string.IsNullOrWhiteSpace(workflow.WorkflowType))
+            throw new ArgumentException("Workflow type is required.");
         if (workflow.Nodes.Count == 0)
             throw new ArgumentException("A workflow requires at least one node.");
 
@@ -175,6 +194,13 @@ public sealed class WorkflowManager
         if (workflow.Nodes.Any(node => node.DependsOn.Any(dependency =>
                 !knownIds.Contains(dependency))))
             throw new ArgumentException("Workflow contains an unknown dependency.");
+        if (workflow.Nodes.Any(node =>
+                node.DependencyPolicy == WorkflowDependencyPolicy.SchedulerAfterOk &&
+                (node.Kind != WorkflowNodeKind.Calculation || node.DependsOn.Count == 0)))
+        {
+            throw new ArgumentException(
+                "Scheduler afterok dependencies require a calculation node with dependencies.");
+        }
 
         var visiting = new HashSet<string>(StringComparer.Ordinal);
         var visited = new HashSet<string>(StringComparer.Ordinal);
@@ -196,6 +222,55 @@ public sealed class WorkflowManager
 
             visiting.Remove(nodeId);
             visited.Add(nodeId);
+        }
+    }
+
+    private static bool DependenciesAreReady(
+        WorkflowNode node,
+        IReadOnlyList<WorkflowNode> dependencies)
+    {
+        if (node.DependencyPolicy == WorkflowDependencyPolicy.SchedulerAfterOk)
+        {
+            return dependencies.All(dependency =>
+                !string.IsNullOrWhiteSpace(dependency.JobId));
+        }
+
+        return dependencies.All(dependency =>
+            dependency.State == WorkflowNodeState.Successful);
+    }
+
+    private static void RefreshCalculationResults(WorkflowNode node)
+    {
+        if (node.State != WorkflowNodeState.Successful ||
+            node.CalculationResults is not null ||
+            string.IsNullOrWhiteSpace(node.CalculationPath))
+        {
+            return;
+        }
+
+        var calculationJsonPath = Path.Combine(node.CalculationPath, "calculation.json");
+        if (!File.Exists(calculationJsonPath))
+            return;
+
+        try
+        {
+            var calculation = JsonSerializer.Deserialize<Calculation>(
+                File.ReadAllText(calculationJsonPath),
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            node.CalculationResults = calculation?.Results;
+            node.ResultError = null;
+        }
+        catch (JsonException exception)
+        {
+            node.ResultError = exception.Message;
+        }
+        catch (IOException exception)
+        {
+            node.ResultError = exception.Message;
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            node.ResultError = exception.Message;
         }
     }
 }
