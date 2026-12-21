@@ -165,7 +165,9 @@ public class WorkflowViewmodel : ViewModelBase
         var moleculeOptions = WorkflowOptions.MoleculeStates
             .Select(settings => new WorkflowMoleculeOptions(
                 settings.SelectedCharge,
-                settings.SelectedMultiplicity))
+                settings.SelectedMultiplicity,
+                settings.SelectedSolvent,
+                settings.SelectedSolvationModel))
             .ToArray();
 
         var sharedMethod = WorkflowOptions.SharedMethodOptions.SingleOrDefault();

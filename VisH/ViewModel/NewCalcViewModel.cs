@@ -28,6 +28,7 @@ public class NewCalcViewModel : ViewModelBase
     
     public State[] StateCollection => Enum.GetValues<State>();
     public Solvents[] SolventCollection => Enum.GetValues<Solvents>();
+    public SolvationModels[] SolvationModelCollection => Enum.GetValues<SolvationModels>();
     public BasisSets[] BasisSetCollection => Enum.GetValues<BasisSets>();
     public Functionals[] FunctionalCollection => Enum.GetValues<Functionals>();
     public JobTypes[] CalcTypeCollection => Enum.GetValues<JobTypes>();
@@ -43,6 +44,7 @@ public class NewCalcViewModel : ViewModelBase
     private string? _ram;
     private JobTypes? _selectedCalcType;
     private Solvents? _selectedSolvent;
+    private SolvationModels? _selectedSolvationModel;
     private string? _optionalKeywords;
     private string? _scanContext;
     private bool? _dispersionCorrection;
@@ -148,6 +150,15 @@ public class NewCalcViewModel : ViewModelBase
             OnPropertyChanged();
         }
     }
+    public SolvationModels? SelectedSolvationModel
+    {
+        get => _selectedSolvationModel;
+        set
+        {
+            _selectedSolvationModel = value;
+            OnPropertyChanged();
+        }
+    }
     public string? OptionalKeywords
     {
         get => _optionalKeywords;
@@ -205,6 +216,7 @@ public class NewCalcViewModel : ViewModelBase
         SelectedBasisSet = BasisSets.def2svp;
         SelectedCalcType = JobTypes.GeometryOptimization;
         SelectedSolvent = Solvents.Dichloromethane;
+        SelectedSolvationModel = SolvationModels.SMD;
         SelectedQueue = Queues.WorkQueue;
     }
     
@@ -233,7 +245,8 @@ public class NewCalcViewModel : ViewModelBase
             GeometryAtoms: _geometryAtoms,
             OptionalKeywords: OptionalKeywords,
             DispersionCorrection: DispersionCorrection,
-            ScanContext: ScanContext
+            ScanContext: ScanContext,
+            SolvationModel: SelectedSolvationModel ?? SolvationModels.SMD
         );
     }
 
@@ -376,10 +389,11 @@ public class NewCalcViewModel : ViewModelBase
                 (sourceParameters.Functional != SelectedFunctional ||
                  sourceParameters.BasisSet != SelectedBasisSet ||
                  sourceCalculation.Molecule?.Charge.ToString() != SelectedCharge ||
-                 sourceParameters.Solvent != SelectedSolvent))
+                 sourceParameters.Solvent != SelectedSolvent ||
+                 sourceParameters.SolvationModel != SelectedSolvationModel))
             {
                 MessageBox.Show(
-                    "Functional, basis set, charge, and solvent must match the selected optimization.",
+                    "Functional, basis set, charge, solvent model, and solvent must match the selected optimization.",
                     "Error",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);

@@ -14,6 +14,7 @@ public class GaussianParameters
     public int NProc { get; set; }
     public JobTypes Jobtype { get; set; }
     public Solvents Solvent { get; set; }
+    public SolvationModels SolvationModel { get; set; } = SolvationModels.SMD;
     [JsonConverter(typeof(TimeSpanJsonConverter))]
     public TimeSpan MaxWalltime { get; set; }
     public string? Keywords { get; set; }
@@ -36,6 +37,7 @@ public class GaussianParameters
         NProc = bundledConstructionParameters.NProcs;
         Jobtype = bundledConstructionParameters.JobType;
         Solvent = bundledConstructionParameters.Solvent;
+        SolvationModel = bundledConstructionParameters.SolvationModel;
         MaxWalltime = bundledConstructionParameters.MaxWalltime;
         Keywords = null;
         LinkKeywords = null;
@@ -64,10 +66,6 @@ public class GaussianParameters
                 ? " Density=SCF"
                 : " Density=current");
         }
-        // if (Solvent != Solvents.None)
-        // {
-        //     routeBuilder.Append($" scrf=(smd,solvent={Solvent})");
-        // }
         if (!string.IsNullOrWhiteSpace(Keywords))
         {
             routeBuilder.Append($" {Keywords.Trim()}");

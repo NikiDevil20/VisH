@@ -76,6 +76,10 @@ public sealed class WorkflowOptionsViewModel
 
     public static IReadOnlyList<string> Charges => ChargeChoices;
     public static IReadOnlyList<int> Multiplicities => MultiplicityChoices;
+    public static IReadOnlyList<Solvents> SolventChoices { get; } =
+        Enum.GetValues<Solvents>();
+    public static IReadOnlyList<SolvationModels> SolvationModelChoices { get; } =
+        Enum.GetValues<SolvationModels>();
     public static IReadOnlyList<Functionals> FunctionalChoices { get; } =
         Enum.GetValues<Functionals>();
     public static IReadOnlyList<BasisSets> BasisSetChoices { get; } =
@@ -86,6 +90,8 @@ public sealed class MoleculeChargeSettingsViewModel : ViewModelBase
 {
     private string _selectedCharge;
     private int _selectedMultiplicity;
+    private Solvents _selectedSolvent = Solvents.None;
+    private SolvationModels _selectedSolvationModel = SolvationModels.SMD;
 
     public MoleculeChargeSettingsViewModel(
         string title,
@@ -100,6 +106,9 @@ public sealed class MoleculeChargeSettingsViewModel : ViewModelBase
     public string Title { get; }
     public IReadOnlyList<string> ChargeChoices => WorkflowOptionsViewModel.Charges;
     public IReadOnlyList<int> MultiplicityChoices => WorkflowOptionsViewModel.Multiplicities;
+    public IReadOnlyList<Solvents> SolventChoices => WorkflowOptionsViewModel.SolventChoices;
+    public IReadOnlyList<SolvationModels> SolvationModelChoices =>
+        WorkflowOptionsViewModel.SolvationModelChoices;
 
     public string SelectedCharge
     {
@@ -111,6 +120,18 @@ public sealed class MoleculeChargeSettingsViewModel : ViewModelBase
     {
         get => _selectedMultiplicity;
         set => SetProperty(ref _selectedMultiplicity, value);
+    }
+
+    public Solvents SelectedSolvent
+    {
+        get => _selectedSolvent;
+        set => SetProperty(ref _selectedSolvent, value);
+    }
+
+    public SolvationModels SelectedSolvationModel
+    {
+        get => _selectedSolvationModel;
+        set => SetProperty(ref _selectedSolvationModel, value);
     }
 }
 

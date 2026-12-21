@@ -1,4 +1,5 @@
 using VisH.Model.Enums;
+using VisH.Model.CalculationUtils;
 using VisH.Model.GeneralUtils;
 using VisH.Model.GeneralUtils.Enums;
 using VisH.Model.Workflow;
@@ -19,7 +20,11 @@ public sealed class FluorescenceWorkflowPlanBuilderTests
         var request = new WorkflowLaunchRequest(
             Workflows.Fluorescence,
             [molecule],
-            [new WorkflowMoleculeOptions("0", 1)],
+            [new WorkflowMoleculeOptions(
+                "0",
+                1,
+                Solvents.Chloroform,
+                SolvationModels.PCM)],
             [
                 new WorkflowCalculationOptions(
                     Functionals.wB97XD,
@@ -58,11 +63,19 @@ public sealed class FluorescenceWorkflowPlanBuilderTests
         Assert.Equal(16, optimizationParameters.Memory);
         Assert.Equal(State.S1, optimizationParameters.State);
         Assert.Equal(1, optimizationParameters.Multiplicity);
+        Assert.Equal(Solvents.Chloroform, optimizationParameters.Solvent);
+        Assert.Equal(SolvationModels.PCM, optimizationParameters.SolvationModel);
+        Assert.Contains(
+            "SCRF=(PCM,Solvent=Chloroform)",
+            new KeywordSelector().GetKeywords(optimizationParameters)["keywords"]);
 
         var tdParameters = plan.Parameters["emission-spectrum"];
         Assert.Equal(2, tdParameters.NProcs);
         Assert.Equal(4, tdParameters.Memory);
         Assert.Equal(TimeSpan.FromHours(2), tdParameters.MaxWalltime);
+        Assert.Contains(
+            "SCRF=(PCM,Solvent=Chloroform",
+            new KeywordSelector().GetKeywords(tdParameters)["keywords"]);
     }
 
     [Fact]

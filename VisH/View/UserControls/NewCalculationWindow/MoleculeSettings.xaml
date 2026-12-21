@@ -104,28 +104,31 @@
             
         </GroupBox>
         
-        <GroupBox VerticalAlignment="Top" Header="Type and Solvent" Margin="10" BorderBrush="#006DB3" BorderThickness="2" 
+        <GroupBox VerticalAlignment="Top" Header="Calculation and solvent settings" Margin="10" BorderBrush="#006DB3" BorderThickness="2"
                   Padding="5">
             
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition></ColumnDefinition>
-                    <ColumnDefinition></ColumnDefinition>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                
-                <ComboBox 
-                    ItemsSource="{Binding CalcTypeCollection}"
-                    SelectedItem="{Binding SelectedCalcType}"
-                    Margin="10, 0"
-                ></ComboBox>
-                
-                <ComboBox Grid.Column="1" 
-                          ItemsSource="{Binding SolventCollection}"
-                          SelectedItem="{Binding SelectedSolvent}"
-                          Margin="10, 0"
-                ></ComboBox>
-                
-                
+
+                <StackPanel Grid.Column="0" Margin="5">
+                    <TextBlock Text="Calculation type" Margin="5,0,5,4"/>
+                    <ComboBox ItemsSource="{Binding CalcTypeCollection}"
+                              SelectedItem="{Binding SelectedCalcType}"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Margin="5">
+                    <TextBlock Text="Solvent model" Margin="5,0,5,4"/>
+                    <ComboBox ItemsSource="{Binding SolvationModelCollection}"
+                              SelectedItem="{Binding SelectedSolvationModel}"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Margin="5">
+                    <TextBlock Text="Solvent" Margin="5,0,5,4"/>
+                    <ComboBox ItemsSource="{Binding SolventCollection}"
+                              SelectedItem="{Binding SelectedSolvent}"/>
+                </StackPanel>
             </Grid>
 
         </GroupBox>

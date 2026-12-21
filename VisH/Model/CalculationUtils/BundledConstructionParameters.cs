@@ -20,5 +20,6 @@ public record BundledConstructionParameters(
     string? OptionalKeywords,
     bool? DispersionCorrection,
     string? ScanContext,
-    int? Multiplicity = null
+    int? Multiplicity = null,
+    SolvationModels SolvationModel = SolvationModels.SMD
     );

@@ -18,7 +18,9 @@ public sealed record WorkflowMoleculeInput(
 
 public sealed record WorkflowMoleculeOptions(
     string Charge,
-    int Multiplicity);
+    int Multiplicity,
+    Solvents Solvent = Solvents.None,
+    SolvationModels SolvationModel = SolvationModels.SMD);
 
 public sealed record WorkflowCalculationOptions(
     Functionals Functional,

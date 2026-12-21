@@ -5,6 +5,7 @@ namespace VisH.Model.CalculationUtils;
 public class KeywordSelector
 {
     private Solvents? _solvent; 
+    private SolvationModels _solvationModel;
     private JobTypes? _jobType;
     private State? _state;
 
@@ -14,6 +15,7 @@ public class KeywordSelector
         
 
         _solvent = bundledParameters.Solvent;
+        _solvationModel = bundledParameters.SolvationModel;
         _jobType = bundledParameters.JobType;
         _state = bundledParameters.State;
         
@@ -128,7 +130,7 @@ public class KeywordSelector
         }
 
         var suffix = string.IsNullOrWhiteSpace(options) ? string.Empty : $",{options}";
-        keywords.Add($"scrf=(smd,solvent={_solvent}{suffix})");
+        keywords.Add($"SCRF=({_solvationModel},Solvent={_solvent}{suffix})");
     }
 
     private List<string> SinglePointKeywords(List<string> keywords)

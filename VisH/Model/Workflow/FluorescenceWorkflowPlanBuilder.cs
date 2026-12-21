@@ -85,12 +85,13 @@ public sealed class FluorescenceWorkflowPlanBuilder : IWorkflowPlanBuilder
             Functional: calculationOptions.Functional,
             BasisSet: calculationOptions.BasisSet,
             JobType: jobType,
-            Solvent: Solvents.None,
+            Solvent: moleculeOptions.Solvent,
             MaxWalltime: calculationOptions.MaxWalltime,
             GeometryOptimizationJobId: null,
             GeometryAtoms: molecule.GeometryAtoms,
             OptionalKeywords: null,
             DispersionCorrection: null,
             ScanContext: null,
-            Multiplicity: moleculeOptions.Multiplicity);
+            Multiplicity: moleculeOptions.Multiplicity,
+            SolvationModel: moleculeOptions.SolvationModel);
 }
