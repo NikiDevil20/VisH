@@ -22,6 +22,7 @@ public partial class Overview : UserControl
         "WebView2");
 
     private WebView2? _moleculeViewer;
+    private Task? _moleculeViewerInitializationTask;
     private long _moleculeViewerRequestId;
     private long _pendingMoleculeViewerRequestId;
     private string? _pendingMoleculeViewerPayload;
@@ -84,26 +85,24 @@ public partial class Overview : UserControl
         {
             _pendingMoleculeViewerPayload = payload;
             _pendingMoleculeViewerRequestId = requestId;
-            _moleculeViewer ??= CreateMoleculeViewer();
-            Directory.CreateDirectory(WebView2UserDataFolder);
-            var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: WebView2UserDataFolder);
-            await _moleculeViewer.EnsureCoreWebView2Async(environment);
+            var moleculeViewer = _moleculeViewer ??= CreateMoleculeViewer();
+            await EnsureMoleculeViewerInitializedAsync(moleculeViewer);
             if (!IsCurrentMoleculeViewerRequest(viewModel, requestId, payload))
             {
                 return;
             }
 
-            _moleculeViewer.CoreWebView2.SetVirtualHostNameToFolderMapping(
+            moleculeViewer.CoreWebView2.SetVirtualHostNameToFolderMapping(
                 "app.local",
                 AppContext.BaseDirectory,
                 CoreWebView2HostResourceAccessKind.Allow);
-            _moleculeViewer.CoreWebView2.SetVirtualHostNameToFolderMapping(
+            moleculeViewer.CoreWebView2.SetVirtualHostNameToFolderMapping(
                 "molecule.local",
                 Config.Load().LocalRechnungenPath,
                 CoreWebView2HostResourceAccessKind.Allow);
-            _moleculeViewer.NavigationCompleted -= MoleculeViewerOnNavigationCompleted;
-            _moleculeViewer.NavigationCompleted += MoleculeViewerOnNavigationCompleted;
-            _moleculeViewer.CoreWebView2.Navigate("https://app.local/WebView/MoleculeViewer.html");
+            moleculeViewer.NavigationCompleted -= MoleculeViewerOnNavigationCompleted;
+            moleculeViewer.NavigationCompleted += MoleculeViewerOnNavigationCompleted;
+            moleculeViewer.CoreWebView2.Navigate("https://app.local/WebView/MoleculeViewer.html");
         }
         catch (Exception exception)
         {
@@ -112,6 +111,36 @@ public partial class Overview : UserControl
                 viewModel.SetMoleculeViewerError(
                     $"Molekülansicht konnte nicht initialisiert werden: {exception.Message}");
             }
+        }
+    }
+
+    private async Task EnsureMoleculeViewerInitializedAsync(WebView2 moleculeViewer)
+    {
+        _moleculeViewerInitializationTask ??= InitializeMoleculeViewerAsync(moleculeViewer);
+        try
+        {
+            await _moleculeViewerInitializationTask;
+        }
+        catch
+        {
+            _moleculeViewerInitializationTask = null;
+            throw;
+        }
+    }
+
+    private static async Task InitializeMoleculeViewerAsync(WebView2 moleculeViewer)
+    {
+        Directory.CreateDirectory(WebView2UserDataFolder);
+        if (moleculeViewer.CoreWebView2 is null)
+        {
+            var environment = await CoreWebView2Environment.CreateAsync(
+                userDataFolder: WebView2UserDataFolder);
+            await moleculeViewer.EnsureCoreWebView2Async(environment);
+        }
+
+        if (moleculeViewer.CoreWebView2 is null)
+        {
+            throw new InvalidOperationException("WebView2 wurde nicht initialisiert.");
         }
     }
 
