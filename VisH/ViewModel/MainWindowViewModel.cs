@@ -35,7 +35,10 @@ public class MainWindowViewModel
             jobManager,
             Path.Combine(Config.UserDataDirectory, "Workflows"));
         var workflowPlanBuilders = new WorkflowPlanBuilderRegistry(
-            [new FluorescenceWorkflowPlanBuilder()]);
+            [
+                new FluorescenceWorkflowPlanBuilder(),
+                new ElectronAffinityWorkflowPlanBuilder()
+            ]);
         var workflowExecutionService = new WorkflowExecutionService(
             workflowRuntime,
             workflowPlanBuilders);

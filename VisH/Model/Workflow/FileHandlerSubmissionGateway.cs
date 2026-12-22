@@ -23,7 +23,8 @@ public sealed class FileHandlerSubmissionGateway : ICalculationSubmissionGateway
     {
         var jobIds = _fileHandler.Upload(
             [calculation],
-            _ => CopyDependencyCheckpoints(calculation, dependencyNodes));
+            _ => CopyDependencyCheckpoints(calculation, dependencyNodes),
+            notifyClusterChanged: false);
         if (jobIds.Length != 1 || string.IsNullOrWhiteSpace(jobIds[0]))
             throw new InvalidOperationException("The calculation submission did not return exactly one job ID.");
 

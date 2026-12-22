@@ -107,53 +107,57 @@ public class DownloadManager : ViewModelBase
 
     private void UpdateDownloadedCalculation(DirectoryExtension directory)
     {
-        var jsonPath = directory.GetContent(PathType.Local)
-            .OfType<FileExtension>()
-            .FirstOrDefault(f => f.GetFileName(PathType.Local).Equals("calculation.json", StringComparison.OrdinalIgnoreCase));
+        ProcessLocalCalculation(directory.GetPath(PathType.Local));
+    }
 
-        var logPath = directory.GetContent(PathType.Local)
-            .OfType<FileExtension>()
-            .FirstOrDefault(f => f.GetFileName(PathType.Local).EndsWith(".log", StringComparison.OrdinalIgnoreCase));
+    public bool ProcessLocalCalculation(string calculationDirectory)
+    {
+        var calculationJsonPath = Path.Combine(calculationDirectory, "calculation.json");
+        var logPath = Directory.Exists(calculationDirectory)
+            ? Directory.EnumerateFiles(calculationDirectory, "*.log").FirstOrDefault()
+            : null;
+        var lgPath = Directory.Exists(calculationDirectory)
+            ? Directory.EnumerateFiles(calculationDirectory, "*.lg").FirstOrDefault()
+            : null;
 
-        var lgPath = directory.GetContent(PathType.Local)
-            .OfType<FileExtension>()
-            .FirstOrDefault(f => f.GetFileName(PathType.Local).EndsWith(".lg", StringComparison.OrdinalIgnoreCase));
-
-        if (jsonPath is null || logPath is null || lgPath is null)
+        if (!File.Exists(calculationJsonPath) ||
+            string.IsNullOrWhiteSpace(logPath) ||
+            string.IsNullOrWhiteSpace(lgPath))
         {
-            return;
+            return false;
         }
 
-        var localDirectory = Path.GetDirectoryName(jsonPath.GetPath(PathType.Local));
-        if (string.IsNullOrWhiteSpace(localDirectory))
+        var existingCalculation = Calculation.FromJson(calculationJsonPath, null!);
+        var optimizationResultsArePresent =
+            existingCalculation.GaussianParameters?.Jobtype != JobTypes.GeometryOptimization ||
+            existingCalculation.Results?.OptimizationConverged is not null;
+        if ((existingCalculation.MetaData?.JobState is JobState.Successful or JobState.Failed) &&
+            existingCalculation.Results?.NormalTermination is not null &&
+            existingCalculation.Results.ScfEnergies.Length > 0 &&
+            optimizationResultsArePresent)
         {
-            return;
+            return true;
         }
 
-        var scriptResult = _pythonBridge.ExecuteScriptWithStatus("ParseLogfile.py", [logPath.GetPath(PathType.Local), localDirectory]);
-        if (!string.IsNullOrWhiteSpace(scriptResult.stdout) || !string.IsNullOrWhiteSpace(scriptResult.stderr))
+        var scriptResult = _pythonBridge.ExecuteScriptWithStatus(
+            "ParseLogfile.py",
+            [logPath, calculationDirectory]);
+        if (scriptResult.exitCode != 0)
         {
-            Console.WriteLine(scriptResult.stdout);
-            Console.WriteLine(scriptResult.stderr);
+            throw new InvalidOperationException(
+                $"Could not parse calculation log '{logPath}': {scriptResult.stderr}");
         }
 
-        var resultJsonPath = Path.Combine(localDirectory, "result.json");
+        var resultJsonPath = Path.Combine(calculationDirectory, "result.json");
         if (!File.Exists(resultJsonPath))
         {
-            Console.WriteLine($"Expected result file not found: {resultJsonPath}");
-            return;
+            throw new InvalidOperationException(
+                $"The calculation parser did not create '{resultJsonPath}'.");
         }
 
-        if (!File.Exists(jsonPath.GetPath(PathType.Local)))
-        {
-            return;
-        }
-
-        var calculation = Calculation.FromJson(jsonPath.GetPath(PathType.Local), null!);
-        calculation.UpdateFromDownloadedFiles(
-            resultJsonPath,
-            lgPath.GetPath(PathType.Local),
-            logPath.GetPath(PathType.Local));
+        var calculation = Calculation.FromJson(calculationJsonPath, null!);
+        calculation.UpdateFromDownloadedFiles(resultJsonPath, lgPath, logPath);
         calculation.SaveCalculation();
+        return true;
     }
 }

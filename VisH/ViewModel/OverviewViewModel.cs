@@ -331,6 +331,15 @@ public class OverviewViewModel : ViewModelBase
                     results.ScfEnergies[^1].ToString("F6", CultureInfo.CurrentCulture)));
             }
 
+            foreach (var artifact in node.Artifacts.Where(artifact =>
+                         artifact.Type == ElectronAffinityProcessor.ResultArtifactType &&
+                         artifact.NumericValue is not null))
+            {
+                EnergiesGridItems.Add(new DataGridItem(
+                    "Adiabatische Elektronenaffinität (eV)",
+                    artifact.NumericValue!.Value.ToString("F6", CultureInfo.CurrentCulture)));
+            }
+
             if (calculation is null)
                 continue;
 

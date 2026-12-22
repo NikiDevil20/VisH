@@ -8,7 +8,8 @@ public static class NameGenerator
         string baseName,
         JobTypes jobType,
         State state,
-        string customName="")
+        string customName = "",
+        string? nameQualifier = null)
     {
         string fullName;
         string suffix = "";
@@ -46,14 +47,14 @@ public static class NameGenerator
                 break;
         }
         
-        if (customName != "")
-        {
-            fullName = string.Join("_", [customName, baseName, suffix]);
-        }
-        else
-        {
-            fullName = string.Join("_", [baseName, suffix]);
-        }
+        var nameParts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(customName))
+            nameParts.Add(customName);
+        nameParts.Add(baseName);
+        if (!string.IsNullOrWhiteSpace(nameQualifier))
+            nameParts.Add(nameQualifier);
+        nameParts.Add(suffix);
+        fullName = string.Join("_", nameParts);
 
         return fullName;
     }

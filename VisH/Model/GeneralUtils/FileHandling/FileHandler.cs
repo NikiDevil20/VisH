@@ -1,4 +1,5 @@
 using System.IO;
+using Serilog;
 using VisH.Model.CalculationUtils;
 using VisH.Model.CalculationObject;
 using VisH.Model.CalculationUtils;
@@ -38,7 +39,8 @@ public class FileHandler
     
     public string[] Upload(
         Calculation[] calculations,
-        Action<Calculation>? beforeSubmit = null)
+        Action<Calculation>? beforeSubmit = null,
+        bool notifyClusterChanged = true)
     {
         string[] clusterDirectories = new string[calculations.Length];
         
@@ -46,29 +48,89 @@ public class FileHandler
 
         for (int i = 0; i < calculations.Length; i++)
         {
-            calculations[i].WriteFiles();
-            clusterDirectories[i] = calculations[i].Paths.RelativeDirectory.GetPath(PathType.Cluster);
-            var gstartFile = calculations[i].Paths.GstartFile;
-            var localFiles = calculations[i].GaussianParameters?.Jobtype ==
-                             JobTypes.EddPostProcessing
-                ? new[] { gstartFile.GetPath() }
-                : new[] { calculations[i].Paths.GaussianInputFile.GetPath(), gstartFile.GetPath() };
-            var remoteFiles = calculations[i].GaussianParameters?.Jobtype ==
-                              JobTypes.EddPostProcessing
-                ? new[] { gstartFile.GetPath(PathType.Cluster) }
-                : new[] { calculations[i].Paths.GaussianInputFile.GetPath(PathType.Cluster), gstartFile.GetPath(PathType.Cluster) };
-            
-            runner.UploadJob(
-                localFiles,
-                remoteFiles,
-                clusterDirectories[i]);
-            beforeSubmit?.Invoke(calculations[i]);
-            
+            var calculation = calculations[i];
+            var stage = "preparing calculation files";
+            try
+            {
+                calculation.WriteFiles();
+                var paths = calculation.Paths
+                    ?? throw new InvalidOperationException(
+                        "Calculation paths are required before upload.");
+                clusterDirectories[i] =
+                    paths.RelativeDirectory.GetPath(PathType.Cluster);
+                var gstartFile = paths.GstartFile;
+                var localFiles = calculation.GaussianParameters?.Jobtype ==
+                                 JobTypes.EddPostProcessing
+                    ? new[] { gstartFile.GetPath() }
+                    : new[]
+                    {
+                        paths.GaussianInputFile.GetPath(),
+                        gstartFile.GetPath()
+                    };
+                var remoteFiles = calculation.GaussianParameters?.Jobtype ==
+                                  JobTypes.EddPostProcessing
+                    ? new[] { gstartFile.GetPath(PathType.Cluster) }
+                    : new[]
+                    {
+                        paths.GaussianInputFile.GetPath(PathType.Cluster),
+                        gstartFile.GetPath(PathType.Cluster)
+                    };
+
+                stage = "SFTP upload";
+                runner.UploadJob(
+                    localFiles,
+                    remoteFiles,
+                    clusterDirectories[i]);
+                stage = "pre-submit operation";
+                beforeSubmit?.Invoke(calculation);
+            }
+            catch (Exception exception)
+            {
+                Log.Error(
+                    exception,
+                    "{Stage} for calculation {CalculationName} failed.",
+                    stage,
+                    calculation.MetaData?.JobName);
+                throw new InvalidOperationException(
+                    $"{stage} for calculation '{calculation.MetaData?.JobName}' failed: " +
+                    exception.Message,
+                    exception);
+            }
         }
 
-        var jobIds = runner.SubmitJobs(clusterDirectories);
-        
-        ClusterChanged?.Invoke();
+        string[] jobIds;
+        try
+        {
+            jobIds = runner.SubmitJobs(clusterDirectories);
+        }
+        catch (Exception exception)
+        {
+            Log.Error(
+                exception,
+                "Submitting {CalculationCount} calculation(s) to the cluster scheduler failed.",
+                calculations.Length);
+            throw new InvalidOperationException(
+                $"SSH/qsub submission failed: {exception.Message}",
+                exception);
+        }
+
+        if (notifyClusterChanged)
+        {
+            try
+            {
+                ClusterChanged?.Invoke();
+            }
+            catch (Exception exception)
+            {
+                Log.Error(
+                    exception,
+                    "Refreshing cluster state after submitting calculations failed.");
+                throw new InvalidOperationException(
+                    $"Cluster status refresh after qsub failed: {exception.Message}",
+                    exception);
+            }
+        }
+
         return jobIds;
     }
 

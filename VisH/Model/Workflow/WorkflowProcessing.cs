@@ -70,36 +70,115 @@ public sealed class EnergyDifferenceProcessor : IWorkflowProcessor
         ]);
     }
 
-    private static WorkflowArtifact GetEnergyArtifact(WorkflowNode node)
+    internal static WorkflowArtifact GetEnergyArtifact(WorkflowNode node)
     {
         var artifact = node.Artifacts.SingleOrDefault(candidate =>
             string.Equals(candidate.Type, "Energy", StringComparison.OrdinalIgnoreCase));
         if (artifact?.NumericValue is not null)
             return artifact;
 
-        if (string.IsNullOrWhiteSpace(node.CalculationPath))
-            throw new InvalidOperationException(
-                $"Node '{node.NodeId}' has no energy artifact or calculation path.");
+        var results = node.CalculationResults;
+        if (results is null && !string.IsNullOrWhiteSpace(node.CalculationPath))
+        {
+            var calculationJson = Path.Combine(node.CalculationPath, "calculation.json");
+            if (File.Exists(calculationJson))
+            {
+                var calculation = JsonSerializer.Deserialize<Calculation>(
+                    File.ReadAllText(calculationJson),
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                results = calculation?.Results;
+            }
+        }
 
-        var calculationJson = Path.Combine(node.CalculationPath, "calculation.json");
-        if (!File.Exists(calculationJson))
-            throw new InvalidOperationException(
-                $"Node '{node.NodeId}' has no downloaded calculation results.");
+        if (results?.ScfEnergies is not { Length: > 0 } energies)
+        {
+            if (string.IsNullOrWhiteSpace(node.CalculationPath))
+                throw new InvalidOperationException(
+                    $"Node '{node.NodeId}' has no energy artifact or calculation path.");
 
-        var calculation = JsonSerializer.Deserialize<Calculation>(
-            File.ReadAllText(calculationJson));
-        var energy = calculation?.Results?.ScfEnergies.LastOrDefault();
-        if (energy is null)
+            var calculationJson = Path.Combine(node.CalculationPath, "calculation.json");
+            if (!File.Exists(calculationJson))
+                throw new InvalidOperationException(
+                    $"Node '{node.NodeId}' has no downloaded calculation results.");
+
             throw new InvalidOperationException(
                 $"Node '{node.NodeId}' contains no SCF energy result.");
+        }
 
         return new WorkflowArtifact
         {
             ArtifactId = $"{node.NodeId}-energy",
             Type = "Energy",
             ProducerNodeId = node.NodeId,
-            NumericValue = energy.Value,
+            NumericValue = energies[^1],
             Unit = "Hartree"
         };
+    }
+}
+
+public sealed class ElectronAffinityProcessor : IWorkflowProcessor
+{
+    public const string ProcessorType = "ElectronAffinity";
+    public const string ResultArtifactType = "ElectronAffinity";
+    private const double HartreeToElectronVolt = 27.211386245988;
+
+    public WorkflowProcessingResult Process(WorkflowProcessingRequest request)
+    {
+        var neutral = GetDependency(
+            request,
+            ElectronAffinityWorkflowDefinition.NeutralOptimizationNodeId);
+        var anion = GetDependency(
+            request,
+            ElectronAffinityWorkflowDefinition.AnionOptimizationNodeId);
+
+        var neutralEnergy = GetConvergedEnergy(neutral);
+        var anionEnergy = GetConvergedEnergy(anion);
+        var electronAffinityEv = (neutralEnergy - anionEnergy) * HartreeToElectronVolt;
+
+        return new WorkflowProcessingResult(
+        [
+            new WorkflowArtifact
+            {
+                ArtifactId = $"{request.NodeId}-electron-affinity",
+                Type = ResultArtifactType,
+                ProducerNodeId = request.NodeId,
+                NumericValue = electronAffinityEv,
+                Unit = "eV"
+            }
+        ]);
+    }
+
+    private static WorkflowNode GetDependency(
+        WorkflowProcessingRequest request,
+        string nodeId)
+    {
+        var node = request.DependencyNodes.SingleOrDefault(candidate =>
+            string.Equals(candidate.NodeId, nodeId, StringComparison.Ordinal));
+        if (node is null)
+            throw new InvalidOperationException(
+                $"Electron-affinity processing requires dependency '{nodeId}'.");
+
+        return node;
+    }
+
+    private static double GetConvergedEnergy(WorkflowNode node)
+    {
+        if (node.CalculationResults?.NormalTermination != true ||
+            node.CalculationResults.OptimizationConverged != true)
+        {
+            throw new InvalidOperationException(
+                $"Optimization '{node.NodeId}' has no confirmed normal termination and convergence.");
+        }
+
+        var energy = EnergyDifferenceProcessor.GetEnergyArtifact(node);
+        if (energy.NumericValue is not { } value ||
+            energy.Unit is not null &&
+            !string.Equals(energy.Unit, "Hartree", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"Optimization '{node.NodeId}' does not contain a valid Hartree energy.");
+        }
+
+        return value;
     }
 }

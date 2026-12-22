@@ -124,16 +124,19 @@ public class JobManager
 
             if (allFilesDownloaded)
             {
-                foreach (var file in clusterFiles)
+                if (!IsWorkflowCalculation(directory))
                 {
-                    var clusterFilePath = file.GetPath(PathType.Cluster);
-                    if (_fileTransferService.FileClient.Exists(clusterFilePath))
+                    foreach (var file in clusterFiles)
                     {
-                        _fileTransferService.FileClient.DeleteFile(clusterFilePath);
+                        var clusterFilePath = file.GetPath(PathType.Cluster);
+                        if (_fileTransferService.FileClient.Exists(clusterFilePath))
+                        {
+                            _fileTransferService.FileClient.DeleteFile(clusterFilePath);
+                        }
                     }
-                }
 
-                DeleteRemoteDirectory(directory);
+                    DeleteRemoteDirectory(directory);
+                }
 
                 return true;
             }
@@ -144,6 +147,13 @@ public class JobManager
         {
             _fileTransferService.Disconnect();
         }
+    }
+
+    private static bool IsWorkflowCalculation(DirectoryExtension directory)
+    {
+        var workflowDirectory = Directory.GetParent(directory.GetPath(PathType.Local));
+        return workflowDirectory is not null &&
+               File.Exists(Path.Combine(workflowDirectory.FullName, "workflow.json"));
     }
 
     private static PathExtension[] GetFilesRecursively(DirectoryExtension directory)

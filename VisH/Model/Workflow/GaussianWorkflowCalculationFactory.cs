@@ -43,7 +43,8 @@ public sealed class GaussianWorkflowCalculationFactory : IWorkflowCalculationFac
                 CalculationBuilder.GeometryOptimization(
                     parameters,
                     _sshService,
-                    GetWorkflowPathPrefix(request, parameters)),
+                    GetWorkflowPathPrefix(request, parameters),
+                    GetCalculationNameQualifier(parameters)),
             JobTypes.TimeDependant => CreateTimeDependent(
                 request,
                 parameters,
@@ -97,6 +98,22 @@ public sealed class GaussianWorkflowCalculationFactory : IWorkflowCalculationFac
             ? request.WorkflowId
             : request.WorkflowFolderName;
         return Path.Combine(parameters.MoleculeName, workflowDirectoryName);
+    }
+
+    private static string? GetCalculationNameQualifier(
+        BundledConstructionParameters parameters)
+    {
+        if (!int.TryParse(parameters.Charge, out var charge))
+            throw new ArgumentException(
+                "Workflow calculation charge must be an integer.",
+                nameof(parameters));
+
+        return charge switch
+        {
+            < 0 => "anion",
+            > 0 => "cation",
+            _ => null
+        };
     }
 
     private static WorkflowNode GetSingleDependency(

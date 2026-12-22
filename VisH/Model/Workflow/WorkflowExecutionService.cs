@@ -109,6 +109,65 @@ public sealed class WorkflowExecutionService
         }
     }
 
+    public void RefreshLocalResults()
+    {
+        if (_isRefreshing || !Directory.Exists(_calculationsRoot))
+            return;
+
+        _isRefreshing = true;
+        try
+        {
+            foreach (var moleculeDirectory in Directory.EnumerateDirectories(_calculationsRoot))
+            {
+                if (string.Equals(
+                        Path.GetFileName(moleculeDirectory),
+                        "AlteRechnungen",
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                foreach (var workflowDirectory in Directory.EnumerateDirectories(moleculeDirectory))
+                {
+                    var manifestPath = Path.Combine(workflowDirectory, "workflow.json");
+                    if (!File.Exists(manifestPath))
+                        continue;
+
+                    var repository = new JsonWorkflowRepository(workflowDirectory, "workflow.json");
+                    var workflow = repository.Load();
+                    var processingNodes = workflow.Nodes
+                        .Where(node => node.Kind == WorkflowNodeKind.Processing)
+                        .ToArray();
+                    if (workflow.State == WorkflowState.Successful ||
+                        processingNodes.Length == 0 ||
+                        processingNodes.All(node => node.State == WorkflowNodeState.Successful) ||
+                        !_runtime.PrepareLocalCalculationResults(workflow))
+                    {
+                        continue;
+                    }
+
+                    var manager = _activeManagers.TryGetValue(workflow.WorkflowId, out var activeManager)
+                        ? activeManager
+                        : _runtime.CreateManagerForRecovery(workflowDirectory);
+                    var refreshed = manager.RefreshFromLocalResults(workflow.WorkflowId);
+                    if ((refreshed.State is WorkflowState.Successful or WorkflowState.Failed) &&
+                        !HasPendingResultCollection(refreshed))
+                    {
+                        _activeManagers.Remove(workflow.WorkflowId);
+                    }
+                    else
+                    {
+                        _activeManagers[workflow.WorkflowId] = manager;
+                    }
+                }
+            }
+        }
+        finally
+        {
+            _isRefreshing = false;
+        }
+    }
+
     private void LoadPersistedWorkflows()
     {
         if (!Directory.Exists(_calculationsRoot))

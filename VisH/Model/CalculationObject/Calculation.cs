@@ -89,7 +89,8 @@ public class Calculation
 
     public void AddPaths(
         string? relativePathOverride = null,
-        string? relativePathPrefix = null)
+        string? relativePathPrefix = null,
+        string? calculationNameQualifier = null)
     {
         if (MetaData == null)
         {
@@ -118,7 +119,8 @@ public class Calculation
             GaussianParameters,
             _sshService,
             relativePathOverride,
-            relativePathPrefix);
+            relativePathPrefix,
+            calculationNameQualifier);
         
         RelativeDirectoryPath = string.Join('/', paths.RelativeDirectory.RelativePath);
         Log.Information(

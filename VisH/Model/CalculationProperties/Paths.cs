@@ -35,7 +35,8 @@ public class Paths
         GaussianParameters gaussianParameters,
         SshService sshService,
         string? relativePathOverride = null,
-        string? relativePathPrefix = null)
+        string? relativePathPrefix = null,
+        string? calculationNameQualifier = null)
     {
         _metaData = metaData;
         _molecule = molecule;
@@ -47,7 +48,7 @@ public class Paths
         var isNewCalculation = string.IsNullOrWhiteSpace(_metaData.JobName);
         if (isNewCalculation)
         {
-            GetName();
+            GetName(calculationNameQualifier);
         }
         
         var moleculeName = _molecule.MoleculeName;
@@ -80,7 +81,7 @@ public class Paths
         }
     }
     
-    private void GetName()
+    private void GetName(string? calculationNameQualifier)
     {
         if (!string.IsNullOrWhiteSpace(_metaData.JobName))
         {
@@ -92,7 +93,8 @@ public class Paths
         var fullName = NameGenerator.GetCalculationName(
             baseName,
             _gaussianParameters.Jobtype,
-            _molecule.State
+            _molecule.State,
+            nameQualifier: calculationNameQualifier
         );
 
         _metaData.JobName = fullName;

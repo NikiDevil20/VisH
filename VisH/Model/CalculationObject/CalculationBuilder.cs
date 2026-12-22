@@ -14,7 +14,8 @@ public static class CalculationBuilder
     public static Calculation GeometryOptimization(
         BundledConstructionParameters bundledParameters,
         SshService sshService,
-        string? relativePathPrefix = null)
+        string? relativePathPrefix = null,
+        string? calculationNameQualifier = null)
     {
         var metaData = new MetaData();
         var gaussianParameters = new GaussianParameters(bundledParameters);
@@ -26,7 +27,9 @@ public static class CalculationBuilder
         calculation.AddGaussianParameters(gaussianParameters);
         calculation.AddMolecule(molecule);
         
-        calculation.AddPaths(relativePathPrefix: relativePathPrefix);
+        calculation.AddPaths(
+            relativePathPrefix: relativePathPrefix,
+            calculationNameQualifier: calculationNameQualifier);
         calculation.GaussianParameters.AddKeywords(bundledParameters);
 
         return calculation;

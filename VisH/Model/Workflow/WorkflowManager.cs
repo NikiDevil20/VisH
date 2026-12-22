@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using Serilog;
 using VisH.Model.CalculationObject;
 using VisH.Model.Enums;
 
@@ -67,22 +68,44 @@ public sealed class WorkflowManager
         return workflow;
     }
 
-    private void RefreshAndSchedule(CalculationWorkflow workflow)
+    public CalculationWorkflow RefreshFromLocalResults(string workflowId)
     {
-        foreach (var node in workflow.Nodes.Where(node => node.JobId is not null &&
-                                                          !node.IsTerminal))
+        var workflow = _repository.Load(workflowId);
+        RefreshAndSchedule(
+            workflow,
+            refreshJobStatuses: false,
+            submitCalculationNodes: false,
+            inferSuccessfulCalculationsFromLocalFiles: true);
+        _repository.Save(workflow);
+        return workflow;
+    }
+
+    private void RefreshAndSchedule(
+        CalculationWorkflow workflow,
+        bool refreshJobStatuses = true,
+        bool submitCalculationNodes = true,
+        bool inferSuccessfulCalculationsFromLocalFiles = false)
+    {
+        if (refreshJobStatuses)
         {
-            var jobState = _statusService.GetStatus(node);
-            node.State = jobState switch
+            foreach (var node in workflow.Nodes.Where(node => node.JobId is not null &&
+                                                              !node.IsTerminal))
             {
-                JobState.Successful => WorkflowNodeState.Successful,
-                JobState.Failed => WorkflowNodeState.Failed,
-                JobState.Running => WorkflowNodeState.Running,
-                JobState.Queue or JobState.Held or JobState.Begun =>
-                    WorkflowNodeState.Submitted,
-                _ => node.State
-            };
+                var jobState = _statusService.GetStatus(node);
+                node.State = jobState switch
+                {
+                    JobState.Successful => WorkflowNodeState.Successful,
+                    JobState.Failed => WorkflowNodeState.Failed,
+                    JobState.Running => WorkflowNodeState.Running,
+                    JobState.Queue or JobState.Held or JobState.Begun =>
+                        WorkflowNodeState.Submitted,
+                    _ => node.State
+                };
+            }
         }
+
+        foreach (var node in workflow.Nodes)
+            RefreshCalculationResults(node, inferSuccessfulCalculationsFromLocalFiles);
 
         foreach (var node in workflow.Nodes.Where(node => !node.IsTerminal))
         {
@@ -102,6 +125,9 @@ public sealed class WorkflowManager
                      node.State is WorkflowNodeState.Planned or
                          WorkflowNodeState.WaitingForDependencies))
         {
+            if (node.Kind == WorkflowNodeKind.Calculation && !submitCalculationNodes)
+                continue;
+
             var dependencies = node.DependsOn
                 .Select(dependencyId => workflow.Nodes.Single(candidate =>
                     candidate.NodeId == dependencyId))
@@ -155,15 +181,18 @@ public sealed class WorkflowManager
             }
             catch (Exception exception)
             {
+                Log.Error(
+                    exception,
+                    "Workflow {WorkflowId} node {NodeId} ({Role}) failed.",
+                    workflow.WorkflowId,
+                    node.NodeId,
+                    node.Role);
                 node.State = WorkflowNodeState.Failed;
                 node.Error = exception.Message;
             }
 
             _repository.Save(workflow);
         }
-
-        foreach (var node in workflow.Nodes)
-            RefreshCalculationResults(node);
 
         workflow.State = workflow.Nodes.Any(node => node.State ==
                                                    WorkflowNodeState.Failed)
@@ -235,15 +264,31 @@ public sealed class WorkflowManager
                 !string.IsNullOrWhiteSpace(dependency.JobId));
         }
 
+        if (!dependencies.All(dependency =>
+                dependency.State == WorkflowNodeState.Successful))
+        {
+            return false;
+        }
+
+        if (node.Kind != WorkflowNodeKind.Processing ||
+            (node.ProcessorType != EnergyDifferenceProcessor.ProcessorType &&
+             node.ProcessorType != ElectronAffinityProcessor.ProcessorType))
+        {
+            return true;
+        }
+
         return dependencies.All(dependency =>
-            dependency.State == WorkflowNodeState.Successful);
+            dependency.Artifacts.Any(artifact =>
+                string.Equals(artifact.Type, "Energy", StringComparison.OrdinalIgnoreCase) &&
+                artifact.NumericValue is not null) ||
+            dependency.CalculationResults is not null);
     }
 
-    private static void RefreshCalculationResults(WorkflowNode node)
+    private static void RefreshCalculationResults(
+        WorkflowNode node,
+        bool inferSuccessfulCalculationFromLocalFile = false)
     {
-        if (node.State != WorkflowNodeState.Successful ||
-            node.CalculationResults is not null ||
-            string.IsNullOrWhiteSpace(node.CalculationPath))
+        if (string.IsNullOrWhiteSpace(node.CalculationPath))
         {
             return;
         }
@@ -257,8 +302,22 @@ public sealed class WorkflowManager
             var calculation = JsonSerializer.Deserialize<Calculation>(
                 File.ReadAllText(calculationJsonPath),
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-            node.CalculationResults = calculation?.Results;
-            node.ResultError = null;
+            if (inferSuccessfulCalculationFromLocalFile &&
+                node.Kind == WorkflowNodeKind.Calculation &&
+                calculation?.MetaData?.JobState == JobState.Successful &&
+                calculation.Results?.NormalTermination == true)
+            {
+                node.State = WorkflowNodeState.Successful;
+            }
+
+            if (node.State == WorkflowNodeState.Successful &&
+                calculation?.Results is not null &&
+                (inferSuccessfulCalculationFromLocalFile ||
+                 node.CalculationResults is null))
+            {
+                node.CalculationResults = calculation.Results;
+                node.ResultError = null;
+            }
         }
         catch (JsonException exception)
         {

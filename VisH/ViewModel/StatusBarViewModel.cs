@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Input;
+using Serilog;
 using VisH.Model;
 using VisH.Model.CalculationObject;
 using VisH.Model.Enums;
@@ -74,6 +76,7 @@ public class StatusBarViewModel : ViewModelBase
             var cfg = Config.Load();
             string userName = cfg.ClusterUsername;
             string keyPath = cfg.SshKeyPath;
+            Log.Error(e, "Authentication failed while refreshing the cluster job list.");
             MessageBox.Show(
                 $"Authentication with username '{userName}' and key '{keyPath}' failed.\n" +
                 $"Please check your credentials.",
@@ -86,6 +89,10 @@ public class StatusBarViewModel : ViewModelBase
         {
             var cfg = Config.Load();
             string clusterAdress = cfg.Cluster;
+            Log.Error(
+                e,
+                "Could not connect to cluster {Cluster} while refreshing the job list.",
+                clusterAdress);
             MessageBox.Show(
                 $"Failed to connect to the cluster at: '{clusterAdress}'.\n" +
                 $"Please check your network connection.",
@@ -96,6 +103,7 @@ public class StatusBarViewModel : ViewModelBase
         }
         catch (InvalidOperationException e)
         {
+            Log.Error(e, "Refreshing the cluster job list failed.");
             MessageBox.Show(
                 $"An error occurred while refreshing job status.\n" +
                 $"Error: {e.Message}",
@@ -115,6 +123,8 @@ public class StatusBarViewModel : ViewModelBase
     {
     try
     {
+        _workflowExecutionService?.RefreshLocalResults();
+
         var calcStatuses = new List<CalcStatus>();
 
         var unparsedQstat = _jobManager.QStat();
@@ -155,6 +165,7 @@ public class StatusBarViewModel : ViewModelBase
         var cfg = Config.Load();
         string userName = cfg.ClusterUsername;
         string keyPath = cfg.SshKeyPath;
+        Log.Error(e, "Authentication failed while refreshing cluster job status.");
         MessageBox.Show(
             $"Authentication with username '{userName}' and key '{keyPath}' failed.\n" +
             $"Please check your credentials.",
@@ -167,6 +178,10 @@ public class StatusBarViewModel : ViewModelBase
     {
         var cfg = Config.Load();
         string clusterAdress = cfg.Cluster;
+        Log.Error(
+            e,
+            "Could not connect to cluster {Cluster} while refreshing job status.",
+            clusterAdress);
         MessageBox.Show(
             $"Failed to connect to the cluster at: '{clusterAdress}'.\n" +
             $"Please check your network connection.",
@@ -175,8 +190,10 @@ public class StatusBarViewModel : ViewModelBase
             MessageBoxImage.Error
         );
     }
-    catch (InvalidOperationException e)
+    catch (Exception e) when (
+        e is InvalidOperationException or IOException or UnauthorizedAccessException)
     {
+        Log.Error(e, "Refreshing cluster job status failed.");
         MessageBox.Show(
             $"An error occurred while refreshing job status.\n" +
             $"Error: {e.Message}",
@@ -226,8 +243,14 @@ public class StatusBarViewModel : ViewModelBase
             bool success = await _fileHandler.Download(downloadDirectory);
             if (success)
             {
+                var workflowManifest = Path.Combine(
+                    Path.GetDirectoryName(downloadDirectory.GetPath(PathType.Local)) ?? string.Empty,
+                    "workflow.json");
+                var completionMessage = File.Exists(workflowManifest)
+                    ? "Job downloaded successfully. Workflow calculation files remain on the cluster."
+                    : "Job downloaded successfully. The files have been removed from the cluster.";
                 MessageBox.Show(
-                    "Job downloaded successfully. The files have been removed from the cluster",
+                    completionMessage,
                     "Download Complete",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information

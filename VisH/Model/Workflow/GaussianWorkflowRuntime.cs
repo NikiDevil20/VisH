@@ -50,7 +50,7 @@ public sealed class GaussianWorkflowRuntime
             : new JsonWorkflowRepository(
                 plan.WorkflowDirectoryPath,
                 "workflow.json");
-        return CreateManager(factory, repository);
+        return CreateManager(factory, repository, CreateWorkflowProcessor(plan.Workflow));
     }
 
     public WorkflowManager CreateManagerForRecovery(string workflowDirectoryPath)
@@ -58,10 +58,12 @@ public sealed class GaussianWorkflowRuntime
         var repository = new JsonWorkflowRepository(
             workflowDirectoryPath,
             "workflow.json");
+        var workflow = repository.Load();
         return new WorkflowManager(
             new PersistedWorkflowSubmissionService(),
             new JobManagerWorkflowStatusService(_jobManager),
-            repository);
+            repository,
+            CreateWorkflowProcessor(workflow));
     }
 
     private WorkflowManager CreateManager(
@@ -73,7 +75,8 @@ public sealed class GaussianWorkflowRuntime
 
     private WorkflowManager CreateManager(
         IWorkflowCalculationFactory factory,
-        IWorkflowRepository repository)
+        IWorkflowRepository repository,
+        IWorkflowProcessor? processor = null)
     {
         var gateway = new FileHandlerSubmissionGateway(
             _fileHandler,
@@ -86,7 +89,25 @@ public sealed class GaussianWorkflowRuntime
         return new WorkflowManager(
             submissionService,
             statusService,
-            repository);
+            repository,
+            processor);
+    }
+
+    private static IWorkflowProcessor? CreateWorkflowProcessor(
+        CalculationWorkflow workflow)
+    {
+        if (!workflow.Nodes.Any(node => node.Kind == WorkflowNodeKind.Processing))
+            return null;
+
+        return new DelegateWorkflowProcessor(
+            new Dictionary<string, Func<WorkflowProcessingRequest, WorkflowProcessingResult>>(
+                StringComparer.Ordinal)
+            {
+                [EnergyDifferenceProcessor.ProcessorType] =
+                    new EnergyDifferenceProcessor().Process,
+                [ElectronAffinityProcessor.ProcessorType] =
+                    new ElectronAffinityProcessor().Process
+            });
     }
 
     public CalculationWorkflow Start(
@@ -97,6 +118,27 @@ public sealed class GaussianWorkflowRuntime
         var manager = CreateManager(plan);
         var workflow = manager.Create(plan.Workflow);
         return manager.Start(workflow);
+    }
+
+    public bool PrepareLocalCalculationResults(CalculationWorkflow workflow)
+    {
+        var calculationNodes = workflow.Nodes
+            .Where(node => node.Kind == WorkflowNodeKind.Calculation)
+            .ToArray();
+        if (calculationNodes.Length == 0)
+            return false;
+
+        var allCalculationsPrepared = true;
+        foreach (var node in calculationNodes)
+        {
+            if (string.IsNullOrWhiteSpace(node.CalculationPath) ||
+                !_fileHandler.DownloadManager.ProcessLocalCalculation(node.CalculationPath))
+            {
+                allCalculationsPrepared = false;
+            }
+        }
+
+        return allCalculationsPrepared;
     }
 
     private sealed class PersistedWorkflowSubmissionService : IWorkflowSubmissionService
