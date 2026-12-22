@@ -9,5 +9,7 @@ public enum BasisSets
     cc_pVTZ,
     cc_pVQZ,
     cc_pV5Z,
-    cc_pV6Z
+    cc_pV6Z,
+    _6_31G,
+    _6_31plusGdp
 }

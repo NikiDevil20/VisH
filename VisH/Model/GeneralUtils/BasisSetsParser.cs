@@ -7,14 +7,35 @@ namespace VisH.Model.Enums;
 
 public static class BasisSetsParser
 {
+    private static readonly IReadOnlyDictionary<BasisSets, string> BasisSetNames =
+        new Dictionary<BasisSets, string>
+        {
+            [BasisSets.def2svp] = "def2svp",
+            [BasisSets.def2tzvp] = "def2tzvp",
+            [BasisSets.def2qzvp] = "def2qzvp",
+            [BasisSets.cc_pVDZ] = "cc-pVDZ",
+            [BasisSets.cc_pVTZ] = "cc-pVTZ",
+            [BasisSets.cc_pVQZ] = "cc-pVQZ",
+            [BasisSets.cc_pV5Z] = "cc-pV5Z",
+            [BasisSets.cc_pV6Z] = "cc-pV6Z",
+            [BasisSets._6_31G] = "6-31G",
+            [BasisSets._6_31plusGdp] = "6-31+G(d,p)"
+        };
+
+    private static readonly IReadOnlyDictionary<string, BasisSets> BasisSetsByName =
+        BasisSetNames.ToDictionary(
+            pair => pair.Value,
+            pair => pair.Key,
+            StringComparer.OrdinalIgnoreCase);
+
     public static string ToString(BasisSets basisSet)
     {
-        return basisSet.ToString().Replace('_', '-');
+        return BasisSetNames[basisSet];
     }
 
     public static string ToGaussianString(this BasisSets basisSet)
     {
-        return basisSet.ToString().Replace('_', '-');
+        return ToString(basisSet);
     }
 
     public static string Parse(BasisSets basisSet)
@@ -29,8 +50,12 @@ public static class BasisSetsParser
             throw new ArgumentException("Value cannot be null or empty", nameof(value));
         }
 
-        var enumString = value.Replace('-', '_');
-        return Enum.Parse<BasisSets>(enumString, ignoreCase: true);
+        if (TryParse(value, out var basisSet))
+        {
+            return basisSet;
+        }
+
+        throw new ArgumentException($"Unknown basis set: {value}", nameof(value));
     }
 
     public static bool TryParse(string? value, out BasisSets result)
@@ -41,8 +66,21 @@ public static class BasisSetsParser
             return false;
         }
 
-        var enumString = value.Replace('-', '_');
-        return Enum.TryParse<BasisSets>(enumString, ignoreCase: true, out result);
+        var trimmedValue = value.Trim();
+        if (BasisSetsByName.TryGetValue(trimmedValue, out result))
+        {
+            return true;
+        }
+
+        var enumString = trimmedValue.Replace('-', '_');
+        if (Enum.TryParse(enumString, ignoreCase: true, out result)
+            && Enum.IsDefined(result))
+        {
+            return true;
+        }
+
+        result = default;
+        return false;
     }
 
     public static BasisSets FromString(string value)

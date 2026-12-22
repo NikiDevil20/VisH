@@ -90,7 +90,7 @@ public sealed class FluorescenceWorkflowPlanBuilder : IWorkflowPlanBuilder
             GeometryOptimizationJobId: null,
             GeometryAtoms: molecule.GeometryAtoms,
             OptionalKeywords: null,
-            DispersionCorrection: null,
+            DispersionCorrection: calculationOptions.AddDispersion,
             ScanContext: null,
             Multiplicity: moleculeOptions.Multiplicity,
             SolvationModel: moleculeOptions.SolvationModel);

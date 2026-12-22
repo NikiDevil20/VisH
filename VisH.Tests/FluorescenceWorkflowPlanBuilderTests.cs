@@ -31,13 +31,15 @@ public sealed class FluorescenceWorkflowPlanBuilderTests
                     BasisSets.def2svp,
                     8,
                     16,
-                    TimeSpan.FromHours(24)),
+                    TimeSpan.FromHours(24),
+                    AddDispersion: true),
                 new WorkflowCalculationOptions(
                     Functionals.wB97XD,
                     BasisSets.def2svp,
                     2,
                     4,
-                    TimeSpan.FromHours(2))
+                    TimeSpan.FromHours(2),
+                    AddDispersion: true)
             ]);
 
         var plan = new FluorescenceWorkflowPlanBuilder().Build(
@@ -65,16 +67,24 @@ public sealed class FluorescenceWorkflowPlanBuilderTests
         Assert.Equal(1, optimizationParameters.Multiplicity);
         Assert.Equal(Solvents.Chloroform, optimizationParameters.Solvent);
         Assert.Equal(SolvationModels.PCM, optimizationParameters.SolvationModel);
+        Assert.True(optimizationParameters.DispersionCorrection);
         Assert.Contains(
             "SCRF=(PCM,Solvent=Chloroform)",
+            new KeywordSelector().GetKeywords(optimizationParameters)["keywords"]);
+        Assert.Contains(
+            "EmpiricalDispersion=GD3BJ",
             new KeywordSelector().GetKeywords(optimizationParameters)["keywords"]);
 
         var tdParameters = plan.Parameters["emission-spectrum"];
         Assert.Equal(2, tdParameters.NProcs);
         Assert.Equal(4, tdParameters.Memory);
         Assert.Equal(TimeSpan.FromHours(2), tdParameters.MaxWalltime);
+        Assert.True(tdParameters.DispersionCorrection);
         Assert.Contains(
             "SCRF=(PCM,Solvent=Chloroform",
+            new KeywordSelector().GetKeywords(tdParameters)["keywords"]);
+        Assert.Contains(
+            "EmpiricalDispersion=GD3BJ",
             new KeywordSelector().GetKeywords(tdParameters)["keywords"]);
     }
 

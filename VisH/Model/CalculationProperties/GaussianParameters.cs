@@ -59,7 +59,7 @@ public class GaussianParameters
         sb.AppendLine($"%mem={Memory}GB");
         
         var routeBuilder = new StringBuilder();
-        routeBuilder.Append($"#p {Functional} {BasisSetsParser.ToString(BasisSet)}");
+        routeBuilder.Append($"#p {FunctionalsParser.ToGaussianString(Functional)} {BasisSetsParser.ToString(BasisSet)}");
         if (IsEddDensityCalculation)
         {
             routeBuilder.Append(Jobtype == JobTypes.SinglePoint
@@ -90,7 +90,7 @@ public class GaussianParameters
         sb.AppendLine($"%mem={Memory}GB");
         
         var routeBuilder = new StringBuilder();
-        routeBuilder.Append($"#p {Functional} {BasisSetsParser.ToString(BasisSet)}");
+        routeBuilder.Append($"#p {FunctionalsParser.ToGaussianString(Functional)} {BasisSetsParser.ToString(BasisSet)}");
         if (!string.IsNullOrWhiteSpace(LinkKeywords))
         {
             routeBuilder.Append($" {LinkKeywords.Trim()}");

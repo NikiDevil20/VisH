@@ -21,6 +21,7 @@ public sealed class KeywordSelectorSolventTests
         var keywords = new KeywordSelector().GetKeywords(parameters);
 
         Assert.Contains(expectedKeyword, keywords["keywords"]);
+        Assert.DoesNotContain("EmpiricalDispersion=GD3BJ", keywords["keywords"]);
         Assert.Contains("SCRF=Check", keywords["linkKeywords"]);
     }
 
@@ -33,6 +34,7 @@ public sealed class KeywordSelectorSolventTests
 
         Assert.DoesNotContain("SCRF=", keywords["keywords"]);
         Assert.DoesNotContain("SCRF=Check", keywords["linkKeywords"]);
+        Assert.DoesNotContain("EmpiricalDispersion=GD3BJ", keywords["keywords"]);
     }
 
     [Fact]

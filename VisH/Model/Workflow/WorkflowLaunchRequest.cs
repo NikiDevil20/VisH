@@ -27,7 +27,8 @@ public sealed record WorkflowCalculationOptions(
     BasisSets BasisSet,
     int Cpus,
     int MemoryGb,
-    TimeSpan MaxWalltime);
+    TimeSpan MaxWalltime,
+    bool AddDispersion = false);
 
 public interface IWorkflowPlanBuilder
 {

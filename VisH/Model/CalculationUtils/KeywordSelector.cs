@@ -27,6 +27,10 @@ public class KeywordSelector
         {
             keywords.Add(bundledParameters.OptionalKeywords.Trim());
         }
+        if (bundledParameters.DispersionCorrection == true)
+        {
+            keywords.Add("EmpiricalDispersion=GD3BJ");
+        }
 
         switch (_jobType)
         { 

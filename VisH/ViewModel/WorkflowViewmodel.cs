@@ -175,11 +175,12 @@ public class WorkflowViewmodel : ViewModelBase
             .Select(settings =>
             {
                 var method = settings.IncludesMethodSelection
-                    ? (settings.SelectedFunctional, settings.SelectedBasisSet)
+                    ? (settings.SelectedFunctional, settings.SelectedBasisSet, settings.AddDispersion)
                     : sharedMethod is null
                         ? throw new InvalidOperationException(
                             $"No shared method is configured for '{settings.Title}'.")
-                        : (sharedMethod.SelectedFunctional, sharedMethod.SelectedBasisSet);
+                        : (sharedMethod.SelectedFunctional, sharedMethod.SelectedBasisSet,
+                            sharedMethod.AddDispersion);
 
                 if (!int.TryParse(settings.Cpus, out var cpus) || cpus <= 0)
                     throw new ArgumentException(
@@ -205,7 +206,8 @@ public class WorkflowViewmodel : ViewModelBase
                     method.Item2,
                     cpus,
                     memoryGb,
-                    TimeSpan.FromHours(walltimeHours));
+                    TimeSpan.FromHours(walltimeHours),
+                    method.Item3);
             })
             .ToArray();
 

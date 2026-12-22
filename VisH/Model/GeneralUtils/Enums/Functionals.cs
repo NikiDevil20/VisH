@@ -6,5 +6,6 @@ public enum Functionals
     PBE1PBE,
     wB97XD,
     M06,
-    M062X
+    M062X,
+    CAM_B3LYP
 }

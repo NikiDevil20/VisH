@@ -6,10 +6,12 @@
              xmlns:local="clr-namespace:VisH.View.UserControls.NewCalculationWindow"
              xmlns:userControls="clr-namespace:VisH.View.UserControls"
              xmlns:enums="clr-namespace:VisH.Model.Enums"
+             xmlns:generalUtils="clr-namespace:VisH.Model.GeneralUtils"
              mc:Ignorable="d"
              d:DesignHeight="300" d:DesignWidth="300">
     <UserControl.Resources>
         <enums:BasisSetToStringConverter x:Key="BasisSetToStringConverter" />
+        <generalUtils:FunctionalToStringConverter x:Key="FunctionalToStringConverter" />
     </UserControl.Resources>
     <StackPanel >
         <GroupBox VerticalAlignment="Top" Header="CPUs and RAM" Margin="10" BorderBrush="#006DB3" BorderThickness="2" 
@@ -43,7 +45,13 @@
                     ItemsSource="{Binding FunctionalCollection}"
                     SelectedItem="{Binding SelectedFunctional}"
                     Margin="10, 0"
-                ></ComboBox>
+                >
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Converter={StaticResource FunctionalToStringConverter}}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
                 
                 <ComboBox Grid.Column="1" 
                     ItemsSource="{Binding BasisSetCollection}"

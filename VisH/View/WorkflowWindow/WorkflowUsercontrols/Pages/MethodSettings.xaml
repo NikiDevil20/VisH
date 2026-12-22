@@ -4,8 +4,12 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:local="clr-namespace:VisH.View.WorkflowWindow.WorkflowUsercontrols.Pages"
+             xmlns:generalUtils="clr-namespace:VisH.Model.GeneralUtils"
              mc:Ignorable="d"
              d:DesignHeight="300" d:DesignWidth="300">
+    <UserControl.Resources>
+        <generalUtils:FunctionalToStringConverter x:Key="FunctionalToStringConverter" />
+    </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="16">
             <TextBlock Text="Method and resource settings"
@@ -23,16 +27,28 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="Functional" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                 <ComboBox Grid.Column="1"
                                           ItemsSource="{Binding Functionals}"
                                           SelectedItem="{Binding SelectedFunctional, Mode=TwoWay}"
-                                          Margin="0,0,16,0"/>
+                                          Margin="0,0,16,0">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Converter={StaticResource FunctionalToStringConverter}}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
                                 <TextBlock Grid.Column="2" Text="Basis set" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                 <ComboBox Grid.Column="3"
                                           ItemsSource="{Binding BasisSets}"
                                           SelectedItem="{Binding SelectedBasisSet, Mode=TwoWay}"/>
+                                <CheckBox Grid.Column="4"
+                                          Content="Add dispersion"
+                                          IsChecked="{Binding AddDispersion, Mode=TwoWay}"
+                                          VerticalAlignment="Center"
+                                          Margin="12,0,0,0"/>
                             </Grid>
                         </GroupBox>
                     </DataTemplate>
@@ -61,11 +77,21 @@
                                     <ComboBox Width="130"
                                               ItemsSource="{Binding Functionals}"
                                               SelectedItem="{Binding SelectedFunctional, Mode=TwoWay}"
-                                              Margin="0,0,16,0"/>
+                                              Margin="0,0,16,0">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Converter={StaticResource FunctionalToStringConverter}}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
                                     <TextBlock Text="Basis set" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                     <ComboBox Width="130"
                                               ItemsSource="{Binding BasisSets}"
                                               SelectedItem="{Binding SelectedBasisSet, Mode=TwoWay}"/>
+                                    <CheckBox Content="Add dispersion"
+                                              IsChecked="{Binding AddDispersion, Mode=TwoWay}"
+                                              VerticalAlignment="Center"
+                                              Margin="12,0,0,0"/>
                                 </StackPanel>
                                 <WrapPanel>
                                     <TextBlock Text="CPUs" VerticalAlignment="Center" Margin="0,0,8,0"/>

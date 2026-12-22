@@ -139,6 +139,7 @@ public sealed class MethodSelectionViewModel : ViewModelBase
 {
     private Functionals _selectedFunctional = VisH.Model.Enums.Functionals.wB97XD;
     private BasisSets _selectedBasisSet = VisH.Model.Enums.BasisSets.def2svp;
+    private bool _addDispersion;
 
     public MethodSelectionViewModel(string title)
     {
@@ -160,12 +161,19 @@ public sealed class MethodSelectionViewModel : ViewModelBase
         get => _selectedBasisSet;
         set => SetProperty(ref _selectedBasisSet, value);
     }
+
+    public bool AddDispersion
+    {
+        get => _addDispersion;
+        set => SetProperty(ref _addDispersion, value);
+    }
 }
 
 public sealed class CalculationOptionsViewModel : ViewModelBase
 {
     private Functionals _selectedFunctional = VisH.Model.Enums.Functionals.wB97XD;
     private BasisSets _selectedBasisSet = VisH.Model.Enums.BasisSets.def2svp;
+    private bool _addDispersion;
     private string _cpus;
     private string _memoryGb;
     private string _walltimeHours;
@@ -199,6 +207,12 @@ public sealed class CalculationOptionsViewModel : ViewModelBase
     {
         get => _selectedBasisSet;
         set => SetProperty(ref _selectedBasisSet, value);
+    }
+
+    public bool AddDispersion
+    {
+        get => _addDispersion;
+        set => SetProperty(ref _addDispersion, value);
     }
 
     public string Cpus
